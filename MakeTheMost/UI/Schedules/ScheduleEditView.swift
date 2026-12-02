@@ -1,12 +1,13 @@
 import SwiftUI
 import FamilyControls
 
-/// 5-Step Schedule Setup Wizard matching Android's RuleSetupScreen.kt
+/// Five-Step Paginated Schedule Wizard matching Spec Section 6 & RuleSetupScreen.kt
 public struct RuleSetupView: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
     
     public let existingSchedule: MakeTheMostSchedule?
+    public let existingSchedules: [MakeTheMostSchedule]
     public let availableMotivationCards: [String]
     public let onAddCustomMotivationCard: (String) -> Void
     public let onSaveSchedule: (MakeTheMostSchedule) -> Void
@@ -15,26 +16,26 @@ public struct RuleSetupView: View {
     
     @State private var currentStep: Int = 1
     
-    // Step 1 & 2: Selected Distracting Apps & URLs
+    // Step 1 & 2: Selected Distracting Apps (FamilyActivitySelection + cross-platform target configs) & Websites
     @State private var selectedTargets: [InterceptionTargetConfig]
     
-    // Step 3: Purposeful Alternative (Direct App Swap vs Motivation Card)
+    // Step 3: Redirection & Positive Alternatives
     @State private var defaultAction: InterceptionAction
     @State private var defaultReplacementApps: [PresetCatalog.ReplacementAppOption]
     @State private var defaultSelectedCards: [String]
     
-    // Step 4: Bypass Challenge Category & Difficulty
+    // Step 4: 15-Minute Bypass Challenge
     @State private var challengeCategory: ChallengeCategory?
     @State private var challengeDifficulty: ChallengeDifficulty
     
-    // Step 5: Schedule Name & Active Focus Hours
+    // Step 5: Schedule Name (auto-incrementing) & Active Hours
     @State private var ruleName: String
     @State private var startTimeMinutes: Int
     @State private var endTimeMinutes: Int
     
-    // Dialogs & Sheets
-    @State private var showAppSearchSheet: Bool = false
+    // Modals & Pickers
     @State private var showFamilyPickerSheet: Bool = false
+    @State private var showAppSearchSheet: Bool = false
     @State private var showAddCustomUrlSheet: Bool = false
     @State private var showReplacementSearchSheet: Bool = false
     @State private var showAddCustomCardSheet: Bool = false
@@ -48,6 +49,7 @@ public struct RuleSetupView: View {
     
     public init(
         existingSchedule: MakeTheMostSchedule?,
+        existingSchedules: [MakeTheMostSchedule] = [],
         availableMotivationCards: [String],
         onAddCustomMotivationCard: @escaping (String) -> Void,
         onSaveSchedule: @escaping (MakeTheMostSchedule) -> Void,
@@ -55,6 +57,7 @@ public struct RuleSetupView: View {
         onCancel: @escaping () -> Void
     ) {
         self.existingSchedule = existingSchedule
+        self.existingSchedules = existingSchedules
         self.availableMotivationCards = availableMotivationCards
         self.onAddCustomMotivationCard = onAddCustomMotivationCard
         self.onSaveSchedule = onSaveSchedule
@@ -74,7 +77,7 @@ public struct RuleSetupView: View {
                 .map { String($0).trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
             let pairs = rawSchemes.enumerated().map { idx, scheme in
-                let lbl = idx < rawLabels.count ? rawLabels[idx] : "Bible App (YouVersion)"
+                let lbl = idx < rawLabels.count ? rawLabels[idx] : "YouVersion Bible"
                 return PresetCatalog.ReplacementAppOption(scheme: scheme, label: lbl)
             }
             _defaultReplacementApps = State(initialValue: Array(pairs.prefix(3)))
@@ -89,10 +92,20 @@ public struct RuleSetupView: View {
             _defaultSelectedCards = State(initialValue: [])
             _challengeCategory = State(initialValue: nil)
             _challengeDifficulty = State(initialValue: .easy)
-            _ruleName = State(initialValue: "Daily Focus")
-            _startTimeMinutes = State(initialValue: 9 * 60)  // 9:00 AM
-            _endTimeMinutes = State(initialValue: 17 * 60)   // 5:00 PM
+            _ruleName = State(initialValue: PresetCatalog.nextDefaultScheduleName(existingSchedules: existingSchedules))
+            _startTimeMinutes = State(initialValue: 9 * 60)
+            _endTimeMinutes = State(initialValue: 17 * 60)
         }
+    }
+    
+    private var familyPickerTokenCount: Int {
+        screenTimeManager.activitySelection.applicationTokens.count +
+        screenTimeManager.activitySelection.categoryTokens.count +
+        screenTimeManager.activitySelection.webDomainTokens.count
+    }
+    
+    private var totalSelectedAppsAndWebsites: Int {
+        selectedTargets.count + familyPickerTokenCount
     }
     
     private var isNextButtonEnabled: Bool {
@@ -100,7 +113,7 @@ public struct RuleSetupView: View {
         case 1:
             return true
         case 2:
-            return !selectedTargets.isEmpty
+            return totalSelectedAppsAndWebsites > 0
         case 3:
             return defaultAction == .directAppSwap
                 ? !defaultReplacementApps.isEmpty
@@ -117,25 +130,12 @@ public struct RuleSetupView: View {
     
     public var body: some View {
         VStack(spacing: 0) {
-            // Top Header + Progress Bar
+            // Top Bar: Title, Delete (if editing), "Cancel" pill top-right, Step X of 5 progress bar
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Button(action: {
-                        if currentStep > 1 {
-                            withAnimation(.easeInOut(duration: 0.2)) { currentStep -= 1 }
-                        } else {
-                            onCancel()
-                        }
-                    }) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.left")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(palette.textPrimary)
-                            Text(existingSchedule != nil ? "Edit Schedule" : "New Schedule")
-                                .font(.system(size: 18, weight: .heavy))
-                                .foregroundColor(palette.textPrimary)
-                        }
-                    }
+                    Text(existingSchedule != nil ? "Edit Schedule" : "New Schedule")
+                        .font(.system(size: 19, weight: .heavy))
+                        .foregroundColor(palette.textPrimary)
                     
                     Spacer()
                     
@@ -157,7 +157,7 @@ public struct RuleSetupView: View {
                         }
                         
                         Button(action: onCancel) {
-                            Text("Dashboard")
+                            Text("Cancel")
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(palette.textPrimary)
                                 .padding(.horizontal, 16)
@@ -171,7 +171,6 @@ public struct RuleSetupView: View {
                     }
                 }
                 
-                // Progress Bar
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule()
@@ -193,14 +192,14 @@ public struct RuleSetupView: View {
             .padding(.top, 16)
             .padding(.bottom, 10)
             
-            // Center Step Content
+            // Scrollable Center Step Content (One Step Per Screen)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     switch currentStep {
                     case 1:
                         step1SelectAppsView
                     case 2:
-                        step2SelectUrlsView
+                        step2SelectWebsitesView
                     case 3:
                         step3AlternativesView
                     case 4:
@@ -213,13 +212,13 @@ public struct RuleSetupView: View {
                 .padding(.vertical, 14)
             }
             
-            // Bottom Navigation Row
+            // Sticky Bottom "Back" + "Next" / "Save Schedule" Pill Buttons
             HStack(spacing: 12) {
                 if currentStep > 1 {
                     Button(action: {
                         withAnimation(.easeInOut(duration: 0.2)) { currentStep -= 1 }
                     }) {
-                        Text("Prev")
+                        Text("Back")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(palette.textPrimary)
                             .frame(maxWidth: .infinity)
@@ -230,7 +229,7 @@ public struct RuleSetupView: View {
                                 Capsule().stroke(palette.border, lineWidth: 1.5)
                             )
                     }
-                    .frame(width: 110)
+                    .frame(width: 115)
                 }
                 
                 Button(action: handleNextOrSave) {
@@ -248,14 +247,14 @@ public struct RuleSetupView: View {
             .padding(.vertical, 16)
         }
         .background(palette.background.ignoresSafeArea())
+        .sheet(isPresented: $showFamilyPickerSheet) {
+            FamilyActivityPickerSheet()
+        }
         .sheet(isPresented: $showAppSearchSheet) {
             AppSearchModal(
                 selectedTargets: $selectedTargets,
                 onToggleTarget: toggleTarget
             )
-        }
-        .sheet(isPresented: $showFamilyPickerSheet) {
-            FamilyActivityPickerSheet()
         }
         .sheet(isPresented: $showAddCustomUrlSheet) {
             AddCustomUrlModal { domain in
@@ -263,7 +262,7 @@ public struct RuleSetupView: View {
                     selectedTargets.append(
                         InterceptionTargetConfig(
                             identifier: domain,
-                            displayName: "\(domain) (Web)",
+                            displayName: domain,
                             isUrl: true,
                             action: .motivationCard
                         )
@@ -282,9 +281,7 @@ public struct RuleSetupView: View {
                 onAddCustomMotivationCard(newCard)
                 if !defaultSelectedCards.contains(newCard) {
                     var updated = defaultSelectedCards + [newCard]
-                    if updated.count > 3 {
-                        updated.removeFirst()
-                    }
+                    if updated.count > 3 { updated.removeFirst() }
                     defaultSelectedCards = updated
                 }
             }
@@ -303,10 +300,11 @@ public struct RuleSetupView: View {
         }
     }
     
-    // MARK: - Step 1: Select Distracting Apps
+    // MARK: - Step 1 of 5: Select Distracting Apps
     
     private var step1SelectAppsView: some View {
         let selectedApps = selectedTargets.filter { !$0.isUrl }
+        let totalAppsBadgeCount = selectedApps.count + familyPickerTokenCount
         let combinedApps = (PresetCatalog.top10DistractingApps + selectedApps)
             .reduce(into: [InterceptionTargetConfig]()) { acc, item in
                 if !acc.contains(where: { $0.identifier == item.identifier }) {
@@ -314,21 +312,54 @@ public struct RuleSetupView: View {
                 }
             }
         let dropdownLabel = selectedApps.isEmpty
-            ? "Select Distracting Apps & Games"
+            ? "Quick-Select Popular Distracting Apps"
             : selectedApps.map { PresetCatalog.cleanAppLabel($0.displayName) }.joined(separator: ", ")
         
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 14) {
             Text("Which apps distract you most?")
                 .font(.system(size: 24, weight: .heavy))
                 .foregroundColor(palette.textPrimary)
             
-            Text("Pick the apps and games you want to intercept during focus periods.")
+            Text("Pick the apps and categories you want to shield during focus periods.")
                 .font(.system(size: 14))
                 .foregroundColor(palette.textSecondary)
                 .lineSpacing(3)
             
-            Spacer().frame(height: 6)
+            // Native Screen Time FamilyActivityPicker Card with Selected Count Badge
+            Button(action: { showFamilyPickerSheet = true }) {
+                HStack(spacing: 12) {
+                    Image(systemName: "apps.iphone")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(palette.primary)
+                    
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Select Installed Device Apps")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(palette.textPrimary)
+                        Text("Apple Screen Time App & Category Picker")
+                            .font(.system(size: 12))
+                            .foregroundColor(palette.textSecondary)
+                    }
+                    
+                    Spacer()
+                    
+                    Text("\(totalAppsBadgeCount) selected")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundColor(palette.isDark ? palette.primary : Color(hex: 0x065F46))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(palette.alertSuccessBg)
+                        .clipShape(Capsule())
+                        .overlay(
+                            Capsule().stroke(palette.alertSuccessBorder, lineWidth: 1)
+                        )
+                }
+                .padding(16)
+                .frostedCardStyle()
+            }
+            .buttonStyle(.plain)
             
+            // Quick-Select Preset Distracting Apps Dropdown
             MultiSelectDropdownBox(
                 label: dropdownLabel,
                 badgeText: "\(selectedApps.count) selected",
@@ -340,20 +371,75 @@ public struct RuleSetupView: View {
                 onActionItemClick: { showAppSearchSheet = true }
             )
             
-            #if !targetEnvironment(simulator)
-            Button(action: { showFamilyPickerSheet = true }) {
-                HStack(spacing: 8) {
-                    Image(systemName: "apps.iphone")
-                        .foregroundColor(palette.primary)
-                    Text("Choose Installed Apps from iPhone Screen Time")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(palette.primary)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(palette.primary)
+            Text("Tip: You can select zero apps here if you only want to block websites in Step 2.")
+                .font(.system(size: 12))
+                .foregroundColor(palette.textSecondary)
+                .lineSpacing(3)
+        }
+    }
+    
+    // MARK: - Step 2 of 5: Select Distracting Websites (Toggle Chips + "+ Add Custom Website")
+    
+    private var step2SelectWebsitesView: some View {
+        let selectedUrls = selectedTargets.filter { $0.isUrl }
+        let combinedUrls = (PresetCatalog.top10DistractingUrls + selectedUrls)
+            .reduce(into: [InterceptionTargetConfig]()) { acc, item in
+                if !acc.contains(where: { $0.identifier == item.identifier }) {
+                    acc.append(item)
                 }
-                .padding(.horizontal, 16)
+            }
+        
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Any distracting websites?")
+                    .font(.system(size: 24, weight: .heavy))
+                    .foregroundColor(palette.textPrimary)
+                Spacer()
+            }
+            
+            Text("Tap to toggle distracting web domains to shield in Safari and mobile browsers.")
+                .font(.system(size: 14))
+                .foregroundColor(palette.textSecondary)
+                .lineSpacing(3)
+            
+            // 2-Column Adaptive Grid of Toggle Chips for Top Distracting Domains
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(combinedUrls) { urlItem in
+                    let isSelected = selectedTargets.contains(where: { $0.identifier == urlItem.identifier })
+                    Button(action: { toggleTarget(urlItem) }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "globe")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(isSelected ? palette.primary : palette.textMuted)
+                            Text(urlItem.identifier)
+                                .font(.system(size: 13, weight: isSelected ? .bold : .medium))
+                                .foregroundColor(isSelected ? palette.primary : palette.textPrimary)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 12)
+                        .background(isSelected ? palette.primary.opacity(0.14) : palette.card)
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(isSelected ? palette.primary : palette.border, lineWidth: isSelected ? 1.5 : 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 4)
+            
+            // "+ Add Custom Website" Button
+            Button(action: { showAddCustomUrlSheet = true }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus.circle.fill")
+                    Text("+ Add Custom Website")
+                }
+                .font(.system(size: 13.5, weight: .bold))
+                .foregroundColor(palette.primary)
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(palette.alertSuccessBg)
                 .cornerRadius(12)
@@ -362,60 +448,9 @@ public struct RuleSetupView: View {
                         .stroke(palette.alertSuccessBorder, lineWidth: 1)
                 )
             }
-            .padding(.top, 4)
-            #endif
+            .buttonStyle(.plain)
             
-            Spacer().frame(height: 6)
-            
-            Text("Tip: You can select zero apps if you only want to block website URLs in the next step.")
-                .font(.system(size: 12))
-                .foregroundColor(palette.textSecondary)
-                .lineSpacing(3)
-        }
-    }
-    
-    // MARK: - Step 2: Select Distracting URLs
-    
-    private var step2SelectUrlsView: some View {
-        let selectedUrls = selectedTargets.filter { $0.isUrl }
-        let combinedUrls = (PresetCatalog.top10DistractingUrls + selectedUrls)
-            .reduce(into: [InterceptionTargetConfig]()) { acc, item in
-                if !acc.contains(where: { $0.identifier == item.identifier }) {
-                    acc.append(item)
-                }
-            }
-        let dropdownLabel = selectedUrls.isEmpty
-            ? "Select Web URLs"
-            : selectedUrls.map { $0.identifier }.joined(separator: ", ")
-        
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Any distracting websites?")
-                .font(.system(size: 24, weight: .heavy))
-                .foregroundColor(palette.textPrimary)
-            
-            Text("Intercept visits to distracting web domains in Safari, Chrome, and other browsers.")
-                .font(.system(size: 14))
-                .foregroundColor(palette.textSecondary)
-                .lineSpacing(3)
-            
-            Spacer().frame(height: 12)
-            
-            Text("Web Browser URLs")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(palette.textSecondary)
-            
-            MultiSelectDropdownBox(
-                label: dropdownLabel,
-                badgeText: "\(selectedUrls.count) selected",
-                items: combinedUrls,
-                isItemSelected: { item in selectedTargets.contains(where: { $0.identifier == item.identifier }) },
-                itemLabel: { PresetCatalog.cleanAppLabel($0.displayName) },
-                onToggleItem: toggleTarget,
-                actionItemLabel: "+ Add Custom URL...",
-                onActionItemClick: { showAddCustomUrlSheet = true }
-            )
-            
-            if selectedTargets.isEmpty {
+            if totalSelectedAppsAndWebsites == 0 {
                 HStack(alignment: .center, spacing: 10) {
                     Text("⚠️")
                         .font(.system(size: 18))
@@ -433,12 +468,11 @@ public struct RuleSetupView: View {
                     RoundedRectangle(cornerRadius: 14)
                         .stroke(palette.alertWarningBorder, lineWidth: 1.5)
                 )
-                .padding(.top, 8)
             }
         }
     }
     
-    // MARK: - Step 3: Select Purposeful Alternative
+    // MARK: - Step 3 of 5: Redirection & Positive Alternatives
     
     private var step3AlternativesView: some View {
         let isSwap = (defaultAction == .directAppSwap)
@@ -455,14 +489,14 @@ public struct RuleSetupView: View {
                 .font(.system(size: 24, weight: .heavy))
                 .foregroundColor(palette.textPrimary)
             
-            Text("When you attempt to open a distracting app, choose whether to swap them directly with a helpful app or display a mindful prompt card.")
+            Text("When you attempt to open a distracting app, choose whether to swap directly to a positive app or display a Motivation Card.")
                 .font(.system(size: 14))
                 .foregroundColor(palette.textSecondary)
                 .lineSpacing(3)
             
-            Spacer().frame(height: 8)
+            Spacer().frame(height: 6)
             
-            // Option 1: Direct App Swap (Expandable)
+            // Option 1: Direct App Swap
             VStack(alignment: .leading, spacing: 14) {
                 Button(action: {
                     withAnimation(.easeInOut(duration: 0.2)) {
@@ -474,7 +508,7 @@ public struct RuleSetupView: View {
                             Text("⚡ Direct App Swap")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundColor(isSwap ? palette.primary : palette.textPrimary)
-                            Text("Instantly open a helpful app (like Bible App, Duolingo, or Kindle) instead of the distracting app.")
+                            Text("Instantly open a positive replacement app (YouVersion Bible, Kindle, Duolingo, Notes) instead.")
                                 .font(.system(size: 13))
                                 .foregroundColor(palette.textSecondary)
                                 .multilineTextAlignment(.leading)
@@ -493,7 +527,7 @@ public struct RuleSetupView: View {
                 if isSwap {
                     Divider().background(palette.border.opacity(0.6))
                     
-                    Text("Select the Helpful Apps (1 to 3 apps)")
+                    Text("Select Positive Replacement Apps (1 to 3 apps)")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(palette.textPrimary)
                     
@@ -525,7 +559,7 @@ public struct RuleSetupView: View {
                     .stroke(isSwap ? palette.primary : palette.border, lineWidth: 1)
             )
             
-            // Option 2: Motivation Card (Expandable)
+            // Option 2: Motivation Card
             VStack(alignment: .leading, spacing: 14) {
                 Button(action: {
                     withAnimation(.easeInOut(duration: 0.2)) {
@@ -556,7 +590,7 @@ public struct RuleSetupView: View {
                 if isCard {
                     Divider().background(palette.border.opacity(0.6))
                     
-                    Text("Select Motivation Cards (1 to 3 cards)")
+                    Text("Select Motivation Prompts (1 to 3 cards)")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(palette.textPrimary)
                     
@@ -569,7 +603,7 @@ public struct RuleSetupView: View {
                         isItemSelected: { card in defaultSelectedCards.contains(card) },
                         itemLabel: { $0 },
                         onToggleItem: toggleMotivationCard,
-                        actionItemLabel: "+ Add Custom Motivation Card...",
+                        actionItemLabel: "+ Add Custom Motivation Card",
                         onActionItemClick: { showAddCustomCardSheet = true }
                     )
                     
@@ -590,15 +624,15 @@ public struct RuleSetupView: View {
         }
     }
     
-    // MARK: - Step 4: Bypass Challenge & Difficulty
+    // MARK: - Step 4 of 5: 15-Minute Bypass Challenge (4 Categories & 4 Difficulties)
     
     private var step4BypassChallengeView: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Need to open it anyway?")
+            Text("15-Minute Bypass Challenge")
                 .font(.system(size: 24, weight: .heavy))
                 .foregroundColor(palette.textPrimary)
             
-            Text("Choose a quick challenge you must complete if you urgently need to unlock a blocked app.")
+            Text("Choose the challenge you must conquer if you urgently need a 15-minute temporary unlock.")
                 .font(.system(size: 14))
                 .foregroundColor(palette.textSecondary)
                 .lineSpacing(3)
@@ -606,7 +640,7 @@ public struct RuleSetupView: View {
             Spacer().frame(height: 6)
             
             VStack(alignment: .leading, spacing: 6) {
-                Text("Select the challenge Category (Required)")
+                Text("Challenge Category (Required)")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(palette.textSecondary)
                 
@@ -636,7 +670,7 @@ public struct RuleSetupView: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(palette.primary)
                 
-                Text("• Completing your challenge grants a 15-minute temporary unlock to the target app.")
+                Text("• Completing your challenge unlocks the target for exactly 15 minutes, then automatically re-shields at minute 15:00.")
                     .font(.system(size: 12))
                     .foregroundColor(palette.textSecondary)
                     .lineSpacing(3)
@@ -648,7 +682,7 @@ public struct RuleSetupView: View {
         }
     }
     
-    // MARK: - Step 5: Schedule Name & Active Focus Hours
+    // MARK: - Step 5 of 5: Schedule Name & Active Hours
     
     private var step5ScheduleHoursView: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -695,7 +729,7 @@ public struct RuleSetupView: View {
         }
     }
     
-    // MARK: - Helpers
+    // MARK: - Actions
     
     private func toggleTarget(_ target: InterceptionTargetConfig) {
         if let idx = selectedTargets.firstIndex(where: { $0.identifier == target.identifier }) {
@@ -747,7 +781,7 @@ public struct RuleSetupView: View {
                 ? "youversion://"
                 : defaultReplacementApps.map { $0.scheme }.joined(separator: "|")
             let finalLbl = defaultReplacementApps.isEmpty
-                ? "Bible App (YouVersion)"
+                ? "YouVersion Bible"
                 : defaultReplacementApps.map { $0.label }.joined(separator: "|")
             let finalCards = defaultSelectedCards.isEmpty
                 ? ["Pray", "Study the Bible"]
@@ -765,9 +799,16 @@ public struct RuleSetupView: View {
                 )
             }
             
+            let trimmedName = ruleName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedName = trimmedName.isEmpty
+                ? PresetCatalog.nextDefaultScheduleName(existingSchedules: existingSchedules)
+                : trimmedName
+            
+            let tokenData = try? JSONEncoder().encode(screenTimeManager.activitySelection)
+            
             let schedule = MakeTheMostSchedule(
                 id: existingSchedule?.id ?? UUID().uuidString,
-                name: ruleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Daily Focus" : ruleName.trimmingCharacters(in: .whitespacesAndNewlines),
+                name: resolvedName,
                 applySameChoiceToAll: true,
                 defaultAction: defaultAction,
                 defaultReplacementPackage: finalPkg,
@@ -779,14 +820,15 @@ public struct RuleSetupView: View {
                 activeDaysOfWeek: existingSchedule?.activeDaysOfWeek ?? [1, 2, 3, 4, 5, 6, 7],
                 challengeCategory: challengeCategory ?? .faithScripture,
                 challengeDifficulty: challengeDifficulty,
-                isEnabled: true
+                isEnabled: true,
+                selectionTokenData: tokenData
             )
             onSaveSchedule(schedule)
         }
     }
 }
 
-// MARK: - Reusable Dropdowns & Modals matching Android RuleSetupScreen.kt
+// MARK: - Dropdowns & Modals
 
 public struct SingleSelectDropdownBox<T: Identifiable>: View {
     @Environment(\.mtmPalette) private var palette
@@ -1066,7 +1108,7 @@ struct AppSearchModal: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 12) {
-                TextField("Search installed apps...", text: $searchQuery)
+                TextField("Search apps...", text: $searchQuery)
                     .mtmOutlinedField()
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
@@ -1099,7 +1141,7 @@ struct AppSearchModal: View {
                 }
             }
             .background(palette.background.ignoresSafeArea())
-            .navigationTitle("Search All Device Apps")
+            .navigationTitle("Search Apps")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -1217,7 +1259,7 @@ struct AddCustomUrlModal: View {
                         errorText = result
                     }
                 }) {
-                    Text("Add URL")
+                    Text("Add Website")
                         .primaryButtonStyle()
                 }
                 .padding(.top, 6)
@@ -1226,7 +1268,7 @@ struct AddCustomUrlModal: View {
             }
             .padding(24)
             .background(palette.background.ignoresSafeArea())
-            .navigationTitle("Add Custom Distracting URL")
+            .navigationTitle("Add Custom Website")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

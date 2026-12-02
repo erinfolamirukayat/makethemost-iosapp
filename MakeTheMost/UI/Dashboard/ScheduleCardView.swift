@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Compact Schedule Row & Details Modal matching Android's DashboardScreen.kt
+/// Compact Schedule Row & Details Modal with Anti-Tamper Lock matching Spec Section 4
 public struct CompactScheduleRow: View {
     @Environment(\.mtmPalette) private var palette
     public let schedule: MakeTheMostSchedule
@@ -15,12 +15,30 @@ public struct CompactScheduleRow: View {
     
     public var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(schedule.name)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(palette.textPrimary)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    Text(schedule.name)
+                        .font(.system(size: 16.5, weight: .bold))
+                        .foregroundColor(palette.textPrimary)
+                        .lineLimit(1)
+                    
+                    // Status Badge: "Active Now" (Amber lock icon) or "Scheduled" (Emerald)
+                    HStack(spacing: 3) {
+                        if isLocked {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        Text(isLocked ? "Active Now" : "Scheduled")
+                            .font(.system(size: 10, weight: .heavy))
+                    }
+                    .foregroundColor(isLocked ? palette.alertWarningText : palette.alertSuccessText)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(isLocked ? palette.alertWarningBg : palette.alertSuccessBg)
+                    .cornerRadius(6)
+                }
                 
-                Text("\(timeWindowFormatted) • \(schedule.challengeCategory.displayName)")
+                Text(timeWindowFormatted)
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundColor(palette.textSecondary)
                     .lineLimit(1)
@@ -28,48 +46,37 @@ public struct CompactScheduleRow: View {
             
             Spacer()
             
+            // Edit & Delete Icon Buttons with Anti-Tamper Lock when inside active window
             HStack(spacing: 8) {
-                Button(action: {
-                    if isLocked {
-                        onClick()
-                    } else {
-                        onEdit()
-                    }
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: isLocked ? "lock.fill" : "pencil")
-                            .font(.system(size: 11, weight: .bold))
-                        Text(isLocked ? "Locked • View" : "Edit")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .foregroundColor(isLocked ? palette.alertWarningText : palette.alertSuccessText)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(isLocked ? palette.alertWarningBg : palette.alertSuccessBg)
-                    .cornerRadius(8)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(isLocked ? palette.alertWarningBorder : palette.alertSuccessBorder, lineWidth: 1)
-                    )
+                Button(action: onEdit) {
+                    Image(systemName: isLocked ? "lock.fill" : "pencil")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(isLocked ? palette.textMuted.opacity(0.5) : palette.alertSuccessText)
+                        .frame(width: 32, height: 32)
+                        .background(isLocked ? palette.card : palette.alertSuccessBg)
+                        .cornerRadius(8)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(isLocked ? palette.border : palette.alertSuccessBorder, lineWidth: 1)
+                        )
                 }
                 .buttonStyle(.plain)
+                .disabled(isLocked)
                 
-                if !isLocked {
-                    Button(action: onDelete) {
-                        Image(systemName: "trash.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(palette.alertErrorText)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 6)
-                            .background(palette.alertErrorBg)
-                            .cornerRadius(8)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(palette.alertErrorBorder, lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(.plain)
+                Button(action: onDelete) {
+                    Image(systemName: "trash.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(isLocked ? palette.textMuted.opacity(0.4) : palette.alertErrorText)
+                        .frame(width: 32, height: 32)
+                        .background(isLocked ? palette.card : palette.alertErrorBg)
+                        .cornerRadius(8)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(isLocked ? palette.border : palette.alertErrorBorder, lineWidth: 1)
+                        )
                 }
+                .buttonStyle(.plain)
+                .disabled(isLocked)
             }
         }
         .padding(.horizontal, 16)
@@ -106,7 +113,6 @@ public struct ScheduleDetailsModal: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    // Header Info
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(schedule.name)
@@ -130,7 +136,7 @@ public struct ScheduleDetailsModal: View {
                         .cornerRadius(8)
                     }
                     
-                    // 1. Blocked Apps & Websites
+                    // 1. Blocked Items
                     VStack(alignment: .leading, spacing: 8) {
                         Text("BLOCKED APPS & WEBSITES (\(schedule.targetConfigs.count))")
                             .font(.system(size: 11, weight: .heavy))
@@ -138,7 +144,7 @@ public struct ScheduleDetailsModal: View {
                             .tracking(0.5)
                         
                         if schedule.targetConfigs.isEmpty {
-                            Text("No specific apps or websites selected.")
+                            Text("Screen Time selected apps & categories shielded.")
                                 .font(.system(size: 13))
                                 .foregroundColor(palette.textSecondary)
                         } else {
@@ -186,7 +192,7 @@ public struct ScheduleDetailsModal: View {
                                 .foregroundColor(palette.textPrimary)
                             
                             if schedule.defaultAction == .directAppSwap {
-                                let labels = (schedule.defaultReplacementLabel ?? "Bible App (YouVersion)")
+                                let labels = (schedule.defaultReplacementLabel ?? "YouVersion Bible")
                                     .split(separator: "|")
                                     .map { PresetCatalog.cleanAppLabel(String($0)) }
                                     .joined(separator: ", ")
@@ -250,9 +256,7 @@ public struct ScheduleDetailsModal: View {
                                 RoundedRectangle(cornerRadius: 10)
                                     .stroke(palette.alertWarningBorder, lineWidth: 1)
                             )
-                    }
-                    
-                    if !isLocked {
+                    } else {
                         Button(action: {
                             dismiss()
                             onEditSchedule()

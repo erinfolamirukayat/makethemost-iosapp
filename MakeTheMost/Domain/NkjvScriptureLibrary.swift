@@ -11,12 +11,6 @@ public struct ScripturePrompt: Identifiable, Codable, Equatable {
     }
 }
 
-/// 100 Hand-Curated New King James Version (NKJV) Scripture Passages for Faith Typing Challenges.
-/// Categorized by difficulty length across core spiritual themes:
-/// - Time stewardship, diligence & focus
-/// - Self-control, discipline & temperance
-/// - Guarding the heart, eyes & mind
-/// - Resisting temptation & overcoming distraction
 public enum NkjvScriptureLibrary {
     public static let passages: [ChallengeDifficulty: [ScripturePrompt]] = [
         .easy: [
@@ -33,22 +27,21 @@ public enum NkjvScriptureLibrary {
             ScripturePrompt(reference: "Proverbs 3:5 (NKJV)", text: "Trust in the Lord with all your heart, and lean not on your own understanding."),
             ScripturePrompt(reference: "Proverbs 3:6 (NKJV)", text: "In all your ways acknowledge Him, and He shall direct your paths."),
             ScripturePrompt(reference: "Colossians 3:2 (NKJV)", text: "Set your mind on things above, not on things on the earth."),
-            ScripturePrompt(reference: "Proverbs 13:4 (NKJV)", text: "The soul of a lazy man desires, and has nothing; but the soul of the diligent shall be made rich."),
             ScripturePrompt(reference: "Psalm 119:37 (NKJV)", text: "Turn away my eyes from looking at worthless things, and revive me in Your way."),
             ScripturePrompt(reference: "1 Corinthians 10:31 (NKJV)", text: "Therefore, whether you eat or drink, or whatever you do, do all to the glory of God."),
             ScripturePrompt(reference: "Matthew 6:33 (NKJV)", text: "But seek first the kingdom of God and His righteousness, and all these things shall be added to you."),
-            ScripturePrompt(reference: "Philippians 4:13 (NKJV)", text: "I can do all things through Christ who strengthens me."),
-            ScripturePrompt(reference: "Proverbs 10:4 (NKJV)", text: "He who has a slack hand becomes poor, but the hand of the diligent makes rich."),
-            ScripturePrompt(reference: "Psalm 37:5 (NKJV)", text: "Commit your way to the Lord, trust also in Him, and He shall bring it to pass.")
+            ScripturePrompt(reference: "Philippians 4:13 (NKJV)", text: "I can do all things through Christ who strengthens me.")
         ],
         .medium: [
             ScripturePrompt(reference: "Ephesians 5:15-16 (NKJV)", text: "See then that you walk circumspectly, not as fools but as wise, redeeming the time, because the days are evil."),
-            ScripturePrompt(reference: "Philippians 4:8 (NKJV)", text: "Finally, brethren, whatever things are true, whatever things are noble, whatever things are just, whatever things are pure, whatever things are lovely, whatever things are of good report, if there is any virtue and if there is anything praiseworthy meditate on these things."),
             ScripturePrompt(reference: "Psalm 90:12 (NKJV)", text: "So teach us to number our days, that we may gain a heart of wisdom. Return, O Lord! How long? And have compassion on Your servants."),
             ScripturePrompt(reference: "Proverbs 4:23 (NKJV)", text: "Keep your heart with all diligence, for out of it spring the issues of life. Put away from you a deceitful mouth, and put perverse lips far from you."),
             ScripturePrompt(reference: "Romans 12:2 (NKJV)", text: "And do not be conformed to this world, but be transformed by the renewing of your mind, that you may prove what is that good and acceptable and perfect will of God."),
+            ScripturePrompt(reference: "2 Timothy 1:7 (NKJV)", text: "For God has not given us a spirit of fear, but of power and of love and of a sound mind.")
+        ],
+        .hard: [
+            ScripturePrompt(reference: "Philippians 4:8 (NKJV)", text: "Finally, brethren, whatever things are true, whatever things are noble, whatever things are just, whatever things are pure, whatever things are lovely, whatever things are of good report, if there is any virtue and if there is anything praiseworthy meditate on these things."),
             ScripturePrompt(reference: "Hebrews 12:1-2 (NKJV)", text: "Therefore we also, since we are surrounded by so great a cloud of witnesses, let us lay aside every weight, and the sin which so easily ensnares us, and let us run with endurance the race that is set before us."),
-            ScripturePrompt(reference: "2 Timothy 1:7 (NKJV)", text: "For God has not given us a spirit of fear, but of power and of love and of a sound mind."),
             ScripturePrompt(reference: "1 Corinthians 9:24-25 (NKJV)", text: "Do you not know that those who run in a race all run, but one receives the prize? Run in such a way that you may obtain it. And everyone who competes for the prize is temperate in all things.")
         ],
         .brutal: [

@@ -35,14 +35,11 @@ public struct MathProblem: Identifiable, Equatable {
 
 public enum ChallengeEngine {
     
-    /// Validates character-by-character typing for Faith/Scripture and Quotes challenges.
-    /// Detects and blocks clipboard paste / autocomplete bursts (> 2 characters added at once).
     public static func validateTyping(
         targetText: String,
         previousInput: String,
         newInput: String
     ) -> TypingValidationResult {
-        // Detect clipboard paste or predictive word burst (> 2 characters added in one change)
         if newInput.count - previousInput.count > 2 {
             return TypingValidationResult(
                 isComplete: false,
@@ -85,7 +82,6 @@ public enum ChallengeEngine {
         )
     }
     
-    /// Generates mental arithmetic problems for Cognitive Math Challenge.
     public static func generateMathGauntlet(difficulty: ChallengeDifficulty) -> [MathProblem] {
         switch difficulty {
         case .easy:
@@ -101,6 +97,15 @@ public enum ChallengeEngine {
                 MathProblem(expression: "(144 ÷ 12) × 14", expectedAnswer: 168),
                 MathProblem(expression: "(58 × 4) - 79", expectedAnswer: 153),
                 MathProblem(expression: "(39 × 7) + 38", expectedAnswer: 311)
+            ]
+        case .hard:
+            return [
+                MathProblem(expression: "(34 × 7) - 89", expectedAnswer: 149),
+                MathProblem(expression: "(56 × 6) + 118", expectedAnswer: 454),
+                MathProblem(expression: "(168 ÷ 12) × 15", expectedAnswer: 210),
+                MathProblem(expression: "(67 × 5) - 128", expectedAnswer: 207),
+                MathProblem(expression: "(48 × 8) + 97", expectedAnswer: 481),
+                MathProblem(expression: "(73 × 6) - 154", expectedAnswer: 284)
             ]
         case .brutal:
             return [

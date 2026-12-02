@@ -16,3 +16,6 @@ xcuserdata/
 .DS_Store
 *.swp
 *~
+
+builds/
+

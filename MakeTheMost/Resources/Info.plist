@@ -23,7 +23,7 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSMotionUsageDescription</key>
-    <string>MakeTheMost uses motion sensors to track physical squats during Breakout Challenges to break digital screen trance.</string>
+    <string>MakeTheMost uses motion sensors to track physical squats during Bypass Challenges to break digital screen trance.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -41,7 +41,18 @@
     <array>
         <string>youversion</string>
         <string>bible</string>
+        <string>kindle</string>
+        <string>duolingo</string>
+        <string>logos</string>
+        <string>notion</string>
         <string>ibooks</string>
+        <string>mobilenotes</string>
+        <string>x-apple-reminderkit</string>
+        <string>podcasts</string>
+        <string>todoist</string>
+        <string>obsidian</string>
+        <string>anki</string>
+        <string>calm</string>
         <string>shortcuts</string>
     </array>
     <key>UIApplicationSceneManifest</key>

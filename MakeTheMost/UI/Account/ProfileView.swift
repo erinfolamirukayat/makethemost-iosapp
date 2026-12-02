@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Chime-style Profile & Settings screen matching Android's ProfileScreen.kt
+/// Dedicated Profile & Settings Screen matching Spec Section 5 & ProfileScreen.kt
 public struct ProfileView: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
@@ -33,9 +33,13 @@ public struct ProfileView: View {
         return "Joined \(fmt.string(from: date))"
     }
     
+    private var adherencePct: Int {
+        Int(appState.complianceReport.combinedAdherencePercentage.rounded())
+    }
+    
     public var body: some View {
         VStack(spacing: 0) {
-            // Top Navigation Bar
+            // Top Bar: <- Back + "Profile"
             HStack(spacing: 12) {
                 Button(action: onBack) {
                     Image(systemName: "arrow.left")
@@ -53,7 +57,7 @@ public struct ProfileView: View {
             
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Hero Profile Header
+                    // Hero Header
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(userName)
@@ -83,7 +87,7 @@ public struct ProfileView: View {
                         
                         Spacer()
                         
-                        // Circular Avatar with Initial
+                        // 68pt Circular Initial Avatar
                         ZStack {
                             Circle()
                                 .fill(palette.isDark ? Color(hex: 0x1E293B) : Color(hex: 0xE2E8F0))
@@ -111,14 +115,14 @@ public struct ProfileView: View {
                             Text("Discipline Score")
                                 .font(.system(size: 17, weight: .bold))
                                 .foregroundColor(palette.textPrimary)
-                            Text("100% monthly focus rate")
+                            Text("\(adherencePct)% monthly focus rate")
                                 .font(.system(size: 13.5, weight: .medium))
                                 .foregroundColor(palette.textSecondary)
                         }
                         
                         Spacer()
                         
-                        Text("100%")
+                        Text("\(adherencePct)%")
                             .font(.system(size: 14, weight: .heavy))
                             .foregroundColor(palette.primary)
                             .padding(.horizontal, 12)
@@ -151,7 +155,7 @@ public struct ProfileView: View {
                         iconName: "gearshape.fill",
                         iconColor: palette.textPrimary,
                         title: "Permissions & Diagnostics",
-                        subtitle: screenTimeManager.isAuthorized ? "Screen Time shield active" : "Setup & permissions needed",
+                        subtitle: screenTimeManager.isAuthorized ? "Screen Time protection active" : "Setup & permissions needed",
                         onClick: { appState.currentScreen = .onboarding(isFromDashboard: true) }
                     )
                     
@@ -187,7 +191,7 @@ public struct ProfileView: View {
                         onClick: { showDeletePauseModal = true }
                     )
                     
-                    // Soft Pill Sign Out Button
+                    // Bottom "Sign out" Pill Button (52pt height)
                     Button(action: { showSignOutPauseModal = true }) {
                         Text("Sign out")
                             .font(.system(size: 16, weight: .bold))
@@ -200,7 +204,7 @@ public struct ProfileView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 32)
                     
-                    // Footer
+                    // Centered Footer
                     VStack(spacing: 4) {
                         Text("Made with love in New York")
                             .font(.system(size: 13, weight: .semibold))
@@ -262,7 +266,7 @@ public struct ProfileView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This action is permanent and cannot be undone. All your focus schedules and account history will be completely erased.")
+            Text("This action is permanent and cannot be undone. Your MakeTheMost account, schedules, and monthly history will be erased from this device and Neon cloud.")
         }
     }
     
@@ -314,67 +318,101 @@ private struct ProfileRowItem: View {
     }
 }
 
-// MARK: - Profile Modals matching Android
+// MARK: - Edit Personal Info (Full Name + Read-Only Locked Email + Partner Email)
 
 private struct EditPersonalInfoModal: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    
     @State private var editName: String = ""
+    @State private var editPartnerEmail: String = ""
     @State private var errorMsg: String? = nil
     
     var body: some View {
         NavigationView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Full Name")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(palette.textSecondary)
-                    TextField("Full Name", text: $editName)
-                        .mtmOutlinedField()
-                        .onChange(of: editName) { _ in errorMsg = nil }
-                }
-                
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Email Address (Locked)")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(palette.textSecondary)
-                    TextField("", text: .constant(appState.userAccount?.email ?? ""))
-                        .disabled(true)
-                        .opacity(0.65)
-                        .mtmOutlinedField()
-                    Text("Your email address is permanently linked to your account and schedules.")
-                        .font(.system(size: 11))
-                        .foregroundColor(palette.textSecondary)
-                }
-                
-                if let err = errorMsg {
-                    Text(err)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(palette.error)
-                }
-                
-                Button(action: {
-                    let trimmed = editName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if trimmed.isEmpty {
-                        errorMsg = "Full name cannot be empty."
-                    } else {
-                        appState.updateProfile(
-                            fullName: trimmed,
-                            email: appState.userAccount?.email ?? "",
-                            partnerEmail: appState.userAccount?.partnerEmail ?? ""
-                        )
-                        dismiss()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    // 1. Full Name (Editable)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Full Name")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(palette.textSecondary)
+                        TextField("Full Name", text: $editName)
+                            .mtmOutlinedField()
+                            .onChange(of: editName) { _ in errorMsg = nil }
                     }
-                }) {
-                    Text("Save Changes")
-                        .primaryButtonStyle()
+                    
+                    // 2. Account Email (STRICTLY READ-ONLY / DISABLED with Lock Icon)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Account Email (Locked)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(palette.textSecondary)
+                        
+                        HStack {
+                            Text(appState.userAccount?.email ?? "")
+                                .font(.system(size: 15))
+                                .foregroundColor(palette.textMuted)
+                            Spacer()
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(palette.textMuted)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .background(palette.surface.opacity(0.6))
+                        .cornerRadius(14)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(palette.border, lineWidth: 1.5)
+                        )
+                        
+                        Text("Your email address is permanently linked to your account and cannot be modified.")
+                            .font(.system(size: 11))
+                            .foregroundColor(palette.textSecondary)
+                    }
+                    
+                    // 3. Accountability Partner Email (Editable)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Accountability Partner Email (Optional)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(palette.textSecondary)
+                        TextField("partner@example.com", text: $editPartnerEmail)
+                            .keyboardType(.emailAddress)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .mtmOutlinedField()
+                            .onChange(of: editPartnerEmail) { _ in errorMsg = nil }
+                    }
+                    
+                    if let err = errorMsg {
+                        Text(err)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(palette.error)
+                    }
+                    
+                    Button(action: {
+                        let trimmedName = editName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmedPartner = editPartnerEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        if trimmedName.isEmpty {
+                            errorMsg = "Full name cannot be empty."
+                        } else if !trimmedPartner.isEmpty && !trimmedPartner.contains("@") {
+                            errorMsg = "Please enter a valid partner email address."
+                        } else {
+                            appState.updateProfile(
+                                fullName: trimmedName,
+                                partnerEmail: trimmedPartner
+                            )
+                            dismiss()
+                        }
+                    }) {
+                        Text("Save Changes")
+                            .primaryButtonStyle()
+                    }
+                    .padding(.top, 6)
                 }
-                .padding(.top, 8)
-                
-                Spacer()
+                .padding(24)
             }
-            .padding(24)
             .background(palette.background.ignoresSafeArea())
             .navigationTitle("Personal Info")
             .navigationBarTitleDisplayMode(.inline)
@@ -386,9 +424,10 @@ private struct EditPersonalInfoModal: View {
             }
             .onAppear {
                 editName = appState.userAccount?.fullName ?? ""
+                editPartnerEmail = appState.userAccount?.partnerEmail ?? ""
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -462,17 +501,17 @@ private struct PrivacyPolicyModal: View {
                         .font(.system(size: 20, weight: .heavy))
                         .foregroundColor(palette.textPrimary)
                     
-                    Text("1. Local On-Device Screen Time Enforcement\nAll app and website shielding runs 100% locally on your iPhone using Apple's privacy-preserving FamilyControls and ManagedSettings APIs. MakeTheMost never reads your messages, keystrokes, or personal browsing history.")
+                    Text("1. 100% On-Device Screen Time Privacy\nMakeTheMost uses Apple's FamilyControls, ManagedSettings, and DeviceActivity APIs locally on your iPhone to shield distracting apps and websites during focus windows. App tokens are opaque and never leave your device. MakeTheMost never reads keystrokes, messages, or personal browsing history.")
                         .font(.system(size: 14))
                         .foregroundColor(palette.textSecondary)
                         .lineSpacing(3)
                     
-                    Text("2. Cloud Account Sync\nYour account email, display name, and focus schedules are securely stored in Neon Postgres so you can restore your commitments across devices.")
+                    Text("2. Minimal Cloud Sync\nOnly your account profile, schedule configurations, and compact daily focus adherence summaries sync to Neon Postgres so you can restore your commitments across devices.")
                         .font(.system(size: 14))
                         .foregroundColor(palette.textSecondary)
                         .lineSpacing(3)
                     
-                    Text("3. Permanent Deletion\nYou can permanently delete your account and cloud records at any time directly from Profile -> Delete Account & Data.")
+                    Text("3. Account Deletion & Contact\nYou can permanently erase your account and cloud records anytime via Profile -> Delete Account & Data, or contact us at info@celebron.co.")
                         .font(.system(size: 14))
                         .foregroundColor(palette.textSecondary)
                         .lineSpacing(3)
@@ -492,15 +531,32 @@ private struct PrivacyPolicyModal: View {
     }
 }
 
+// MARK: - Two-Step Mindful Sign-Out (Mandatory 15s Cooling Pause + Local/Cloud Password Verification)
+
 private struct MindfulSignOutPauseModal: View {
     @Environment(\.mtmPalette) private var palette
+    @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
     let onProceedToPassword: () -> Void
-    @State private var secondsRemaining: Int = 10
+    
+    @State private var secondsRemaining: Int = 15
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     
+    private var focusSummaryText: String {
+        let mins = appState.complianceReport.combinedAdheredMinutes
+        let pct = Int(appState.complianceReport.combinedAdherencePercentage.rounded())
+        if mins >= 60 {
+            let h = mins / 60
+            let m = mins % 60
+            let timeStr = m == 0 ? "\(h) hours" : "\(h)h \(m)m"
+            return "You have protected \(timeStr) of focused time this month (\(pct)% adherence)!"
+        } else {
+            return "You have maintained \(pct)% focus adherence this month!"
+        }
+    }
+    
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Image(systemName: "bolt.fill")
                     .foregroundColor(palette.warning)
@@ -509,8 +565,30 @@ private struct MindfulSignOutPauseModal: View {
                     .foregroundColor(palette.textPrimary)
             }
             
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(palette.alertSuccessText)
+                    Text("Protected Focus Progress")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(palette.alertSuccessText)
+                }
+                Text(focusSummaryText)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(palette.textPrimary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.alertSuccessBg)
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(palette.alertSuccessBorder, lineWidth: 1)
+            )
+            
             Text("Signing out pauses your focus schedules on this device until you sign back in. Take a breath—your schedules and progress stay safely saved to your account.")
-                .font(.system(size: 13))
+                .font(.system(size: 12.5))
                 .foregroundColor(palette.textSecondary)
                 .lineSpacing(3)
             
@@ -523,7 +601,7 @@ private struct MindfulSignOutPauseModal: View {
                 Spacer()
                 if secondsRemaining > 0 {
                     Text("Cooling pause active: wait \(secondsRemaining)s before signing out")
-                        .font(.system(size: 12))
+                        .font(.system(size: 11.5))
                         .foregroundColor(palette.textSecondary.opacity(0.7))
                 } else {
                     Button("I still want to sign out (requires password)") {
@@ -534,7 +612,7 @@ private struct MindfulSignOutPauseModal: View {
                 }
                 Spacer()
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
             
             Spacer()
         }
@@ -543,7 +621,7 @@ private struct MindfulSignOutPauseModal: View {
         .onReceive(timer) { _ in
             if secondsRemaining > 0 { secondsRemaining -= 1 }
         }
-        .presentationDetents([.height(300)])
+        .presentationDetents([.height(370)])
     }
 }
 
@@ -551,14 +629,16 @@ private struct VerifySignOutPasswordModal: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    
     @State private var passwordInput: String = ""
     @State private var showPassword: Bool = false
+    @State private var isVerifying: Bool = false
     @State private var errorMsg: String? = nil
     
     var body: some View {
         NavigationView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Enter your MakeTheMost password to confirm signing out on this device.")
+                Text("Enter your MakeTheMost password\(appState.userAccount?.email.isEmpty == false ? " for \(appState.userAccount!.email)" : "") to confirm signing out on this device.")
                     .font(.system(size: 13))
                     .foregroundColor(palette.textSecondary)
                 
@@ -575,24 +655,25 @@ private struct VerifySignOutPasswordModal: View {
                         .foregroundColor(palette.error)
                 }
                 
-                Button(action: {
-                    if passwordInput.isEmpty {
-                        errorMsg = "Please enter your password."
-                    } else if appState.verifyPassword(passwordInput) {
-                        dismiss()
-                        appState.signOut()
+                Button(action: verifyAndSignOut) {
+                    if isVerifying {
+                        ProgressView()
+                            .tint(Color(hex: 0x1E1400))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(palette.warning)
+                            .cornerRadius(14)
                     } else {
-                        errorMsg = "Incorrect password. Please try again."
+                        Text("Confirm Sign Out")
+                            .font(.system(size: 15, weight: .heavy))
+                            .foregroundColor(Color(hex: 0x1E1400))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(palette.warning)
+                            .cornerRadius(14)
                     }
-                }) {
-                    Text("Confirm Sign Out")
-                        .font(.system(size: 15, weight: .heavy))
-                        .foregroundColor(Color(hex: 0x1E1400))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(palette.warning)
-                        .cornerRadius(14)
                 }
+                .disabled(isVerifying)
                 
                 Spacer()
             }
@@ -605,10 +686,33 @@ private struct VerifySignOutPasswordModal: View {
                     Button("Stay Signed In") { dismiss() }
                         .fontWeight(.bold)
                         .foregroundColor(palette.primary)
+                        .disabled(isVerifying)
                 }
             }
         }
-        .presentationDetents([.height(310)])
+        .presentationDetents([.height(320)])
+    }
+    
+    private func verifyAndSignOut() {
+        if passwordInput.isEmpty {
+            errorMsg = "Please enter your password."
+            return
+        }
+        isVerifying = true
+        errorMsg = nil
+        
+        Task {
+            let verified = await appState.verifyPasswordForSignOut(passwordInput)
+            await MainActor.run {
+                isVerifying = false
+                if verified {
+                    dismiss()
+                    appState.signOut()
+                } else {
+                    errorMsg = "Incorrect password. Please try again."
+                }
+            }
+        }
     }
 }
 

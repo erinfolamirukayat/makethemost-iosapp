@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Enums matching Android & Backend
+// MARK: - Enums matching Android V1 & Spec
 
 public enum InterceptionAction: String, Codable, CaseIterable {
     case directAppSwap = "DIRECT_APP_SWAP"
@@ -38,17 +38,17 @@ public enum EnforcementMode: String, Codable, CaseIterable {
 public enum ChallengeCategory: String, Codable, CaseIterable, Identifiable {
     case faithScripture = "FAITH_SCRIPTURE"
     case productivityQuotes = "PRODUCTIVITY_QUOTES"
-    case physicalSquats = "PHYSICAL_SQUATS"
     case cognitiveMath = "COGNITIVE_MATH"
+    case physicalSquats = "PHYSICAL_SQUATS"
     
     public var id: String { rawValue }
     
     public var displayName: String {
         switch self {
-        case .faithScripture: return "Faith & Scripture Typing"
-        case .productivityQuotes: return "Productivity & Wisdom Quotes"
-        case .physicalSquats: return "Physical Exercise (Squats)"
-        case .cognitiveMath: return "Cognitive Mental Math"
+        case .faithScripture: return "Faith / Scripture Typing"
+        case .productivityQuotes: return "Wisdom Quotes"
+        case .cognitiveMath: return "Cognitive Math"
+        case .physicalSquats: return "Physical Squats"
         }
     }
     
@@ -58,10 +58,10 @@ public enum ChallengeCategory: String, Codable, CaseIterable, Identifiable {
             return "Type out an exact NKJV Bible passage with 100% character accuracy (no copy-paste)"
         case .productivityQuotes:
             return "Type out an inspiring quote on focus, deep work, and discipline with 100% accuracy"
-        case .physicalSquats:
-            return "Complete verified bodyweight squats tracked by your phone's motion sensor"
         case .cognitiveMath:
             return "Solve mental arithmetic problems; one wrong answer resets your streak"
+        case .physicalSquats:
+            return "Complete verified bodyweight squats tracked by your phone's motion sensor"
         }
     }
     
@@ -69,8 +69,8 @@ public enum ChallengeCategory: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .faithScripture: return "book.fill"
         case .productivityQuotes: return "quote.opening"
-        case .physicalSquats: return "figure.strengthtraining.functional"
         case .cognitiveMath: return "plus.forwardslash.minus"
+        case .physicalSquats: return "figure.strengthtraining.functional"
         }
     }
 }
@@ -78,15 +78,17 @@ public enum ChallengeCategory: String, Codable, CaseIterable, Identifiable {
 public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
     case easy = "EASY"
     case medium = "MEDIUM"
+    case hard = "HARD"
     case brutal = "BRUTAL"
     
     public var id: String { rawValue }
     
     public var displayName: String {
         switch self {
-        case .easy: return "Standard"
-        case .medium: return "Challenging"
-        case .brutal: return "Relentless"
+        case .easy: return "Easy"
+        case .medium: return "Medium"
+        case .hard: return "Hard"
+        case .brutal: return "Brutal"
         }
     }
     
@@ -94,6 +96,7 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .easy: return "1x Friction"
         case .medium: return "2x Friction"
+        case .hard: return "3x Friction"
         case .brutal: return "4x Friction"
         }
     }
@@ -101,7 +104,8 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
     public var squatCount: Int {
         switch self {
         case .easy: return 15
-        case .medium: return 30
+        case .medium: return 25
+        case .hard: return 40
         case .brutal: return 60
         }
     }
@@ -110,6 +114,7 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .easy: return 3
         case .medium: return 5
+        case .hard: return 6
         case .brutal: return 8
         }
     }
@@ -118,6 +123,7 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .easy: return 90
         case .medium: return 120
+        case .hard: return 150
         case .brutal: return 180
         }
     }
@@ -128,7 +134,7 @@ public enum AppSwapStrategy: String, Codable, CaseIterable {
     case powerUserShortcuts = "POWER_USER_SHORTCUTS"
 }
 
-// MARK: - Target & Schedule Models (100% JSON-compatible with Android & Neon Cloud Sync)
+// MARK: - Target & Schedule Models (Guarded Cross-Platform JSON Deserialization)
 
 public struct InterceptionTargetConfig: Identifiable, Codable, Equatable, Hashable {
     public var id: String { identifier }
@@ -170,10 +176,12 @@ public struct InterceptionTargetConfig: Identifiable, Codable, Equatable, Hashab
     
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.identifier = try c.decode(String.self, forKey: .identifier)
-        self.displayName = (try? c.decode(String.self, forKey: .displayName)) ?? identifier
+        let idVal = (try? c.decode(String.self, forKey: .identifier)) ?? UUID().uuidString
+        self.identifier = idVal
+        self.displayName = (try? c.decode(String.self, forKey: .displayName)) ?? idVal
         self.isUrl = (try? c.decode(Bool.self, forKey: .isUrl)) ?? false
-        self.action = (try? c.decode(InterceptionAction.self, forKey: .action)) ?? .directAppSwap
+        let rawAct = (try? c.decode(String.self, forKey: .action)) ?? ""
+        self.action = InterceptionAction(rawValue: rawAct) ?? .directAppSwap
         let rawPkg = try? c.decodeIfPresent(String.self, forKey: .replacementPackageName)
         self.replacementPackageName = (rawPkg?.isEmpty == true) ? nil : rawPkg
         let rawLbl = try? c.decodeIfPresent(String.self, forKey: .replacementAppLabel)
@@ -194,10 +202,11 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
     public var targetConfigs: [InterceptionTargetConfig]
     public var startTimeMinutes: Int
     public var endTimeMinutes: Int
-    public var activeDaysOfWeek: [Int] // 1 = Sun .. 7 = Sat (runs daily by default)
+    public var activeDaysOfWeek: [Int]
     public var challengeCategory: ChallengeCategory
     public var challengeDifficulty: ChallengeDifficulty
     public var isEnabled: Bool
+    public var selectionTokenData: Data? // Local iOS opaque FamilyActivitySelection data
     
     public init(
         id: String = UUID().uuidString,
@@ -213,7 +222,8 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         activeDaysOfWeek: [Int] = [1, 2, 3, 4, 5, 6, 7],
         challengeCategory: ChallengeCategory = .faithScripture,
         challengeDifficulty: ChallengeDifficulty = .easy,
-        isEnabled: Bool = true
+        isEnabled: Bool = true,
+        selectionTokenData: Data? = nil
     ) {
         self.id = id
         self.name = name
@@ -229,6 +239,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.challengeCategory = challengeCategory
         self.challengeDifficulty = challengeDifficulty
         self.isEnabled = isEnabled
+        self.selectionTokenData = selectionTokenData
     }
     
     enum CodingKeys: String, CodingKey {
@@ -247,6 +258,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         case challengeCategory
         case challengeDifficulty
         case isEnabled
+        case selectionTokenData
     }
     
     public init(from decoder: Decoder) throws {
@@ -254,7 +266,8 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
         self.name = (try? c.decode(String.self, forKey: .name)) ?? "Daily Focus"
         self.applySameChoiceToAll = (try? c.decode(Bool.self, forKey: .applySameChoiceToAll)) ?? true
-        self.defaultAction = (try? c.decode(InterceptionAction.self, forKey: .defaultAction)) ?? .directAppSwap
+        let rawAction = (try? c.decode(String.self, forKey: .defaultAction)) ?? ""
+        self.defaultAction = InterceptionAction(rawValue: rawAction) ?? .directAppSwap
         let rawPkg = try? c.decodeIfPresent(String.self, forKey: .defaultReplacementPackage)
         self.defaultReplacementPackage = (rawPkg?.isEmpty == true) ? nil : rawPkg
         let rawLbl = try? c.decodeIfPresent(String.self, forKey: .defaultReplacementLabel)
@@ -276,6 +289,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         let rawDiff = (try? c.decode(String.self, forKey: .challengeDifficulty)) ?? ""
         self.challengeDifficulty = ChallengeDifficulty(rawValue: rawDiff) ?? .easy
         self.isEnabled = (try? c.decode(Bool.self, forKey: .isEnabled)) ?? true
+        self.selectionTokenData = try? c.decodeIfPresent(Data.self, forKey: .selectionTokenData)
     }
     
     public func encode(to encoder: Encoder) throws {
@@ -283,7 +297,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         try c.encode(id, forKey: .id)
         try c.encode(name, forKey: .name)
         try c.encode(applySameChoiceToAll, forKey: .applySameChoiceToAll)
-        try c.encode(defaultAction, forKey: .defaultAction)
+        try c.encode(defaultAction.rawValue, forKey: .defaultAction)
         try c.encode(defaultReplacementPackage ?? "", forKey: .defaultReplacementPackage)
         try c.encode(defaultReplacementLabel ?? "", forKey: .defaultReplacementLabel)
         try c.encode(defaultMotivationCards, forKey: .defaultMotivationCards)
@@ -294,15 +308,28 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         try c.encode(challengeCategory.rawValue, forKey: .challengeCategory)
         try c.encode(challengeDifficulty.rawValue, forKey: .challengeDifficulty)
         try c.encode(isEnabled, forKey: .isEnabled)
+        try c.encodeIfPresent(selectionTokenData, forKey: .selectionTokenData)
     }
     
-    // Effective primary swap URL scheme & label (resolving pipe-delimited selections or Android pkg IDs)
-    public var swapAppUrl: String {
-        let firstRaw = (defaultReplacementPackage ?? "")
+    public func pickRandomReplacementApp() -> (scheme: String, label: String) {
+        let schemes = (defaultReplacementPackage ?? "")
             .split(separator: "|")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty } ?? AppGroupConstants.defaultSwapAppUrl
-        return PresetCatalog.iosUrlScheme(for: firstRaw)
+            .map { PresetCatalog.iosUrlScheme(for: String($0).trimmingCharacters(in: .whitespacesAndNewlines)) }
+            .filter { !$0.isEmpty }
+        let labels = (defaultReplacementLabel ?? "")
+            .split(separator: "|")
+            .map { PresetCatalog.cleanAppLabel(String($0).trimmingCharacters(in: .whitespacesAndNewlines)) }
+            .filter { !$0.isEmpty }
+        guard !schemes.isEmpty else {
+            return (AppGroupConstants.defaultSwapAppUrl, "Bible App (YouVersion)")
+        }
+        let idx = Int.random(in: 0..<schemes.count)
+        let lbl = idx < labels.count ? labels[idx] : "Bible App (YouVersion)"
+        return (schemes[idx], lbl)
+    }
+    
+    public var swapAppUrl: String {
+        pickRandomReplacementApp().scheme
     }
     
     public var swapAppLabel: String {
@@ -333,7 +360,7 @@ public struct ActiveBypassReward: Codable, Equatable {
     }
 }
 
-// MARK: - Preset Catalog matching Android PresetCatalog
+// MARK: - Preset Catalog
 
 public enum PresetCatalog {
     public static let defaultMotivationCards: [String] = [
@@ -369,7 +396,6 @@ public enum PresetCatalog {
         InterceptionTargetConfig(identifier: "com.linkedin.LinkedIn", displayName: "LinkedIn (Social)", isUrl: false),
         InterceptionTargetConfig(identifier: "com.burbn.barcelona", displayName: "Threads (Social)", isUrl: false),
         InterceptionTargetConfig(identifier: "com.facebook.Messenger", displayName: "Messenger (Social)", isUrl: false),
-        InterceptionTargetConfig(identifier: "AlexisBarreyat.BeReal", displayName: "BeReal (Social)", isUrl: false),
         InterceptionTargetConfig(identifier: "com.roblox.robloxmobile", displayName: "Roblox (Game)", isUrl: false),
         InterceptionTargetConfig(identifier: "com.king.candycrushsaga", displayName: "Candy Crush (Game)", isUrl: false),
         InterceptionTargetConfig(identifier: "com.supercell.magic", displayName: "Clash Royale (Game)", isUrl: false),
@@ -377,23 +403,20 @@ public enum PresetCatalog {
         InterceptionTargetConfig(identifier: "com.kiloo.subwaysurfers", displayName: "Subway Surfers (Game)", isUrl: false),
         InterceptionTargetConfig(identifier: "com.disney.disneyplus", displayName: "Disney+ (Video)", isUrl: false),
         InterceptionTargetConfig(identifier: "com.amazon.aiv.AIVApp", displayName: "Prime Video (Video)", isUrl: false),
-        InterceptionTargetConfig(identifier: "com.hulu.plus", displayName: "Hulu (Video)", isUrl: false),
-        InterceptionTargetConfig(identifier: "com.spotify.client", displayName: "Spotify (Audio)", isUrl: false),
-        InterceptionTargetConfig(identifier: "com.amazon.Amazon", displayName: "Amazon Shopping (Shopping)", isUrl: false),
-        InterceptionTargetConfig(identifier: "com.einnovation.temu", displayName: "Temu (Shopping)", isUrl: false)
+        InterceptionTargetConfig(identifier: "com.hulu.plus", displayName: "Hulu (Video)", isUrl: false)
     ]).sorted { cleanAppLabel($0.displayName).lowercased() < cleanAppLabel($1.displayName).lowercased() }
     
     public static let top10DistractingUrls: [InterceptionTargetConfig] = [
-        InterceptionTargetConfig(identifier: "instagram.com", displayName: "Instagram (instagram.com)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "tiktok.com", displayName: "TikTok (tiktok.com)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "youtube.com", displayName: "YouTube (youtube.com)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "x.com", displayName: "X / Twitter (x.com)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "reddit.com", displayName: "Reddit (reddit.com)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "facebook.com", displayName: "Facebook (facebook.com)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "netflix.com", displayName: "Netflix (netflix.com)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "twitch.tv", displayName: "Twitch (twitch.tv)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "pinterest.com", displayName: "Pinterest (pinterest.com)", isUrl: true, action: .motivationCard),
-        InterceptionTargetConfig(identifier: "web.whatsapp.com", displayName: "WhatsApp Web (web.whatsapp.com)", isUrl: true, action: .motivationCard)
+        InterceptionTargetConfig(identifier: "youtube.com", displayName: "youtube.com", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "instagram.com", displayName: "instagram.com", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "tiktok.com", displayName: "tiktok.com", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "x.com", displayName: "x.com", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "reddit.com", displayName: "reddit.com", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "facebook.com", displayName: "facebook.com", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "netflix.com", displayName: "netflix.com", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "twitch.tv", displayName: "twitch.tv", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "pinterest.com", displayName: "pinterest.com", isUrl: true, action: .motivationCard),
+        InterceptionTargetConfig(identifier: "web.whatsapp.com", displayName: "web.whatsapp.com", isUrl: true, action: .motivationCard)
     ]
     
     public struct ReplacementAppOption: Identifiable, Equatable, Hashable {
@@ -403,16 +426,16 @@ public enum PresetCatalog {
     }
     
     public static let presetReplacementApps: [ReplacementAppOption] = [
-        ReplacementAppOption(scheme: "youversion://", label: "Bible App (YouVersion)"),
-        ReplacementAppOption(scheme: "logos://", label: "Logos Bible Study"),
+        ReplacementAppOption(scheme: "youversion://", label: "YouVersion Bible"),
+        ReplacementAppOption(scheme: "kindle://", label: "Kindle"),
         ReplacementAppOption(scheme: "duolingo://", label: "Duolingo"),
-        ReplacementAppOption(scheme: "kindle://", label: "Kindle Reading"),
-        ReplacementAppOption(scheme: "notion://", label: "Notion Notes")
+        ReplacementAppOption(scheme: "mobilenotes://", label: "Notes"),
+        ReplacementAppOption(scheme: "logos://", label: "Logos Bible Study")
     ]
     
     public static let allReplacementApps: [ReplacementAppOption] = (presetReplacementApps + [
+        ReplacementAppOption(scheme: "notion://", label: "Notion"),
         ReplacementAppOption(scheme: "ibooks://", label: "Apple Books"),
-        ReplacementAppOption(scheme: "mobilenotes://", label: "Apple Notes"),
         ReplacementAppOption(scheme: "x-apple-reminderkit://", label: "Apple Reminders"),
         ReplacementAppOption(scheme: "podcasts://", label: "Apple Podcasts"),
         ReplacementAppOption(scheme: "todoist://", label: "Todoist"),
@@ -446,7 +469,7 @@ public enum PresetCatalog {
     public static func validateAndNormalizeUrl(_ input: String) -> (Bool, String) {
         var stripped = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if stripped.isEmpty {
-            return (false, "URL or domain cannot be empty.")
+            return (false, "Website domain cannot be empty.")
         }
         for prefix in ["https://", "http://", "www."] {
             if stripped.hasPrefix(prefix) {
@@ -460,7 +483,19 @@ public enum PresetCatalog {
         if stripped.range(of: pattern, options: .regularExpression) != nil {
             return (true, stripped)
         } else {
-            return (false, "Please enter a valid domain or URL (e.g., reddit.com, x.com).")
+            return (false, "Please enter a valid domain (e.g., reddit.com, x.com).")
         }
+    }
+    
+    public static func nextDefaultScheduleName(existingSchedules: [MakeTheMostSchedule]) -> String {
+        let existingNames = Set(existingSchedules.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        if !existingNames.contains("daily focus") {
+            return "Daily Focus"
+        }
+        var counter = 2
+        while existingNames.contains("daily focus \(counter)") {
+            counter += 1
+        }
+        return "Daily Focus \(counter)"
     }
 }

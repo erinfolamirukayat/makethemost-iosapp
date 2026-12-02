@@ -2,13 +2,12 @@ import Foundation
 import AppIntents
 import UIKit
 
-/// Swift AppIntent providing zero-click instant app redirection via Apple Shortcuts Automation.
-/// Triggered when a distracting app (e.g. Instagram, TikTok) is opened:
-/// If a focus window is currently active and not in the 15-minute reward window,
-/// immediately launches the YouVersion Bible App or designated replacement app.
+/// Swift AppIntent providing zero-click app swap via Apple Shortcuts Automation.
+/// If the selected replacement app is not installed on the device, opens MakeTheMost's
+/// fallback screen ("Make The Most of this time") displaying the missing-app notice.
 public struct PerformAppSwapIntent: AppIntent {
     public static var title: LocalizedStringResource = "Perform MakeTheMost App Swap"
-    public static var description = IntentDescription("Checks active focus windows and instantly swaps to the YouVersion Bible App or replacement app if distracted.")
+    public static var description = IntentDescription("Checks active focus windows and swaps to your positive replacement app or mindful prompt.")
     
     public static var openAppWhenRun: Bool = false
     
@@ -19,24 +18,27 @@ public struct PerformAppSwapIntent: AppIntent {
         let schedules = AppGroupStorage.shared.loadSchedules()
         let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: schedules)
         
-        // If in reward window, allow the user to use the app
         if decision.inRewardWindow {
-            return .result(dialog: "Enjoy your focus reward break (\(decision.remainingRewardSeconds / 60)m left).")
+            return .result(dialog: "15-minute temporary unlock active (\(decision.remainingRewardSeconds / 60)m remaining).")
         }
         
-        // If an intentional schedule is active, perform the instant App Swap!
-        if decision.shouldShield {
-            let swapUrlString = decision.matchedSchedule?.swapAppUrl ?? AppGroupConstants.defaultSwapAppUrl
-            if let swapUrl = URL(string: swapUrlString), UIApplication.shared.canOpenURL(swapUrl) {
-                UIApplication.shared.open(swapUrl, options: [:], completionHandler: nil)
-                return .result(dialog: "Redirecting to \(decision.matchedSchedule?.swapAppLabel ?? "Bible App"). Stay focused!")
-            } else if let fallbackUrl = URL(string: AppGroupConstants.defaultSwapWebFallbackUrl) {
-                UIApplication.shared.open(fallbackUrl, options: [:], completionHandler: nil)
-                return .result(dialog: "Redirecting to Bible.com. Stay intentional!")
+        if decision.shouldShield, let matched = decision.matchedSchedule {
+            if matched.defaultAction == .directAppSwap {
+                let picked = matched.pickRandomReplacementApp()
+                if let swapUrl = URL(string: picked.scheme), UIApplication.shared.canOpenURL(swapUrl) {
+                    UIApplication.shared.open(swapUrl, options: [:], completionHandler: nil)
+                    return .result(dialog: "Redirecting to \(picked.label).")
+                } else if let fallbackAppUrl = URL(string: "\(AppGroupConstants.appUrlScheme)://intercept-card") {
+                    // Replacement app not installed -> open MakeTheMost's Missing-App Fallback Card!
+                    UIApplication.shared.open(fallbackAppUrl, options: [:], completionHandler: nil)
+                    return .result(dialog: "Opening MakeTheMost.")
+                }
+            } else if let redirectUrl = URL(string: "\(AppGroupConstants.appUrlScheme)://redirect") {
+                UIApplication.shared.open(redirectUrl, options: [:], completionHandler: nil)
+                return .result(dialog: "MakeTheMost mindful pause.")
             }
         }
         
-        // No active schedule
-        return .result(dialog: "No active focus window. Enjoy your time intentionally.")
+        return .result(dialog: "No active focus window.")
     }
 }

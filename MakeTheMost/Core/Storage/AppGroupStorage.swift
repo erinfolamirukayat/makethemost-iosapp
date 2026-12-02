@@ -17,18 +17,17 @@ public final class AppGroupStorage {
     }
     
     public var themeMode: String {
-        get { defaults.string(forKey: "mtm_app_theme_mode") ?? "DARK" }
+        get { defaults.string(forKey: "mtm_app_theme_mode") ?? "SYSTEM" }
         set { defaults.set(newValue, forKey: "mtm_app_theme_mode") }
     }
     
     // MARK: - Schedules
     
     public func loadSchedules() -> [MakeTheMostSchedule] {
-        guard let data = defaults.data(forKey: AppGroupConstants.keySchedules),
-              let list = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data) else {
+        guard let data = defaults.data(forKey: AppGroupConstants.keySchedules) else {
             return []
         }
-        return list
+        return (try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data)) ?? []
     }
     
     public func saveSchedules(_ schedules: [MakeTheMostSchedule]) {
@@ -37,13 +36,54 @@ public final class AppGroupStorage {
         }
     }
     
+    /// Safely deserializes cross-platform schedules JSON so Android package-name schedules never crash iOS.
     public func decodeSchedulesFromCloudJson(_ jsonString: String?) -> [MakeTheMostSchedule]? {
-        guard let jsonString = jsonString, !jsonString.isEmpty,
-              let data = jsonString.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data) else {
+        guard let jsonString = jsonString, !jsonString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let data = jsonString.data(using: .utf8) else {
             return nil
         }
-        return decoded
+        return try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data)
+    }
+    
+    // MARK: - Daily Compliance Summaries
+    
+    public func loadDailySummaries() -> [DailyComplianceSummary] {
+        guard let data = defaults.data(forKey: "mtm_daily_summaries_json"),
+              let list = try? JSONDecoder().decode([DailyComplianceSummary].self, from: data) else {
+            return []
+        }
+        return list
+    }
+    
+    public func saveDailySummaries(_ summaries: [DailyComplianceSummary]) {
+        let trimmed = Array(summaries.suffix(90)) // 90-day auto-prune matching Android
+        if let data = try? JSONEncoder().encode(trimmed) {
+            defaults.set(data, forKey: "mtm_daily_summaries_json")
+        }
+    }
+    
+    public static func todayIsoString() -> String {
+        let fmt = DateFormatter()
+        fmt.calendar = Calendar(identifier: .gregorian)
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.dateFormat = "yyyy-MM-dd"
+        return fmt.string(from: Date())
+    }
+    
+    public func updateTodaySummary(_ transform: (inout DailyComplianceSummary) -> Void) -> DailyComplianceSummary {
+        let today = Self.todayIsoString()
+        var list = loadDailySummaries()
+        if let idx = list.firstIndex(where: { $0.dateIso == today }) {
+            transform(&list[idx])
+            saveDailySummaries(list)
+            return list[idx]
+        } else {
+            var fresh = DailyComplianceSummary(dateIso: today)
+            transform(&fresh)
+            list.append(fresh)
+            saveDailySummaries(list)
+            return fresh
+        }
     }
     
     // MARK: - Custom Motivation Cards
@@ -59,7 +99,7 @@ public final class AppGroupStorage {
         defaults.set(cards, forKey: "mtm_custom_motivation_cards")
     }
     
-    // MARK: - User Account
+    // MARK: - User Account & Offline Cache
     
     public func loadUserAccount() -> UserAccount? {
         guard let data = defaults.data(forKey: AppGroupConstants.keyUserAccount),
@@ -72,19 +112,47 @@ public final class AppGroupStorage {
     public func saveUserAccount(_ account: UserAccount) {
         if let data = try? JSONEncoder().encode(account) {
             defaults.set(data, forKey: AppGroupConstants.keyUserAccount)
+            // Also cache by email for offline sign-in fallback
+            defaults.set(data, forKey: "mtm_cached_user_\(account.email.lowercased())")
         }
     }
     
-    public func clearUserAccount() {
+    public func loadCachedAccountForOfflineFallback(email: String) -> UserAccount? {
+        let key = "mtm_cached_user_\(email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+        guard let data = defaults.data(forKey: key),
+              let account = try? JSONDecoder().decode(UserAccount.self, from: data) else {
+            return nil
+        }
+        return account
+    }
+    
+    public func clearActiveUserSession() {
         defaults.removeObject(forKey: AppGroupConstants.keyUserAccount)
         defaults.set(false, forKey: "mtm_onboarding_completed")
     }
     
-    public func wipeAllLocalData() {
-        clearUserAccount()
+    public func wipeAllLocalData(email: String? = nil) {
+        clearActiveUserSession()
+        if let email = email, !email.isEmpty {
+            defaults.removeObject(forKey: "mtm_cached_user_\(email.lowercased())")
+        }
         defaults.removeObject(forKey: AppGroupConstants.keySchedules)
         defaults.removeObject(forKey: AppGroupConstants.keyActiveBypasses)
+        defaults.removeObject(forKey: "mtm_daily_summaries_json")
         defaults.removeObject(forKey: "mtm_custom_motivation_cards")
+    }
+    
+    // MARK: - Pending Shield Extension Transitions
+    
+    public var pendingExtensionDestination: String? {
+        get { defaults.string(forKey: "mtm_pending_extension_dest") }
+        set {
+            if let val = newValue {
+                defaults.set(val, forKey: "mtm_pending_extension_dest")
+            } else {
+                defaults.removeObject(forKey: "mtm_pending_extension_dest")
+            }
+        }
     }
     
     // MARK: - 15-Minute Reward Window / Active Bypasses
@@ -129,18 +197,6 @@ public final class AppGroupStorage {
             return specific.remainingSeconds
         }
         return 0
-    }
-    
-    // MARK: - App Swap Strategy
-    
-    public var appSwapStrategy: AppSwapStrategy {
-        get {
-            let raw = defaults.string(forKey: AppGroupConstants.keyAppSwapMode) ?? AppSwapStrategy.defaultShield.rawValue
-            return AppSwapStrategy(rawValue: raw) ?? .defaultShield
-        }
-        set {
-            defaults.set(newValue.rawValue, forKey: AppGroupConstants.keyAppSwapMode)
-        }
     }
     
     // MARK: - Shared Shield Configuration

@@ -1,17 +1,68 @@
 import SwiftUI
+import UIKit
+import UserNotifications
+
+final class NotificationRouterDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    var onSelectDestination: ((String) -> Void)?
+    
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+    
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
+    }
+    
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if let dest = response.notification.request.content.userInfo["dest"] as? String {
+            AppGroupStorage.shared.pendingExtensionDestination = nil
+            DispatchQueue.main.async { [weak self] in
+                self?.onSelectDestination?(dest)
+            }
+        }
+        completionHandler()
+    }
+}
 
 @main
 struct MakeTheMostApp: App {
+    @UIApplicationDelegateAdaptor(NotificationRouterDelegate.self) private var appDelegate
     @StateObject private var appState = AppState()
     @StateObject private var screenTimeManager = ScreenTimeManager.shared
+    @Environment(\.scenePhase) private var scenePhase
     
     var body: some Scene {
         WindowGroup {
             RootContainerView()
                 .environmentObject(appState)
                 .environmentObject(screenTimeManager)
+                .onAppear {
+                    appDelegate.onSelectDestination = { dest in
+                        appState.routeInterceptionDestination(dest)
+                    }
+                    appState.consumePendingExtensionDestinationIfNeeded()
+                }
                 .onOpenURL { url in
                     appState.handleOpenURL(url)
+                }
+                .onChange(of: scenePhase) { newPhase in
+                    if newPhase == .active {
+                        screenTimeManager.checkAuthorizationStatus()
+                        screenTimeManager.evaluateAndApplyShields()
+                        appState.consumePendingExtensionDestinationIfNeeded()
+                    }
                 }
         }
     }
@@ -47,6 +98,7 @@ struct RootContainerView: View {
                 case .ruleBuilder(let scheduleToEdit):
                     RuleSetupView(
                         existingSchedule: scheduleToEdit,
+                        existingSchedules: appState.schedules,
                         availableMotivationCards: appState.motivationCards,
                         onAddCustomMotivationCard: { card in
                             appState.addCustomMotivationCard(card)
@@ -63,6 +115,13 @@ struct RootContainerView: View {
                         onCancel: {
                             appState.currentScreen = .dashboard
                         }
+                    )
+                    
+                case .interceptFlow(let schedule, let targetName, let skipCountdown):
+                    InterceptFlowContainerView(
+                        schedule: schedule,
+                        matchedTargetName: targetName,
+                        skipCountdownNotice: skipCountdown
                     )
                     
                 case .challenge(let targetId, let targetName, let category, let difficulty):

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 private enum OnboardingStage {
     case welcome
@@ -8,7 +9,7 @@ private enum OnboardingStage {
     case ruleWizard
 }
 
-/// Multi-stage Onboarding matching Android's OnboardingFlowScreen.kt
+/// Exact 5-Stage Onboarding & Permissions Flow matching Spec Section 3
 public struct OnboardingFlowView: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
@@ -33,7 +34,7 @@ public struct OnboardingFlowView: View {
             switch currentStage {
             case .welcome:
                 WelcomeStageView(
-                    onGetStarted: { currentStage = .signUp },
+                    onContinue: { currentStage = .signUp },
                     onSignInClick: { currentStage = .signIn }
                 )
                 
@@ -66,7 +67,7 @@ public struct OnboardingFlowView: View {
                 let isExistingUser = isFromDashboard || !appState.schedules.isEmpty
                 PermissionsStageView(
                     hasExistingSetup: isExistingUser,
-                    primaryButtonText: isExistingUser ? "Back to Dashboard" : "Continue to Setup",
+                    primaryButtonText: isExistingUser ? "Back to Dashboard" : "Continue",
                     onBackToDashboard: finishOnboardingToDashboard,
                     onContinue: {
                         if isExistingUser {
@@ -80,6 +81,7 @@ public struct OnboardingFlowView: View {
             case .ruleWizard:
                 RuleSetupView(
                     existingSchedule: nil,
+                    existingSchedules: appState.schedules,
                     availableMotivationCards: appState.motivationCards,
                     onAddCustomMotivationCard: { card in
                         appState.addCustomMotivationCard(card)
@@ -101,17 +103,16 @@ public struct OnboardingFlowView: View {
     }
 }
 
-// MARK: - Stage 1: Welcome
+// MARK: - 1. WELCOME Stage
 
 private struct WelcomeStageView: View {
     @Environment(\.mtmPalette) private var palette
-    let onGetStarted: () -> Void
+    let onContinue: () -> Void
     let onSignInClick: () -> Void
     
     var body: some View {
         VStack {
             Spacer().frame(height: 30)
-            
             Spacer()
             
             VStack(spacing: 16) {
@@ -145,8 +146,8 @@ private struct WelcomeStageView: View {
             Spacer()
             
             VStack(spacing: 12) {
-                Button(action: onGetStarted) {
-                    Text("Get Started")
+                Button(action: onContinue) {
+                    Text("Continue")
                         .primaryButtonStyle()
                 }
                 
@@ -163,7 +164,7 @@ private struct WelcomeStageView: View {
     }
 }
 
-// MARK: - Stage 2: Sign Up
+// MARK: - 2. SIGN_UP Stage (Server-Verified POST /api/users/sync with isSignUp: true)
 
 private struct SignUpStageView: View {
     @Environment(\.mtmPalette) private var palette
@@ -254,10 +255,22 @@ private struct SignUpStageView: View {
                     .onChange(of: confirmPassword) { _ in errorMsg = nil }
                     
                     if let err = errorMsg {
-                        Text(err)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(palette.error)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 10) {
+                            Image(systemName: "info.circle.fill")
+                                .foregroundColor(palette.error)
+                            Text(err)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(palette.error)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(palette.error.opacity(0.12))
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(palette.error.opacity(0.35), lineWidth: 1)
+                        )
                     }
                 }
                 .padding(.top, 6)
@@ -315,25 +328,35 @@ private struct SignUpStageView: View {
         isLoading = true
         errorMsg = nil
         
+        let candidateAccount = UserAccount(
+            fullName: trimmedName,
+            email: trimmedEmail,
+            partnerEmail: "",
+            passwordHash: NeonAPIClient.sha256(password)
+        )
+        
         Task {
-            let newAccount = UserAccount(
-                fullName: trimmedName,
-                email: trimmedEmail,
-                partnerEmail: "",
-                passwordHash: NeonAPIClient.sha256(password)
-            )
-            _ = try? await NeonAPIClient.shared.syncUser(account: newAccount)
-            await MainActor.run {
-                AppGroupStorage.shared.saveUserAccount(newAccount)
-                appState.userAccount = newAccount
-                isLoading = false
-                onSignedUp()
+            do {
+                // Strictly awaits HTTP 200..299 before saving locally
+                let verifiedAccount = try await NeonAPIClient.shared.registerUser(account: candidateAccount)
+                await MainActor.run {
+                    appState.userAccount = verifiedAccount
+                    appState.schedules = []
+                    appState.dailySummaries = []
+                    isLoading = false
+                    onSignedUp()
+                }
+            } catch {
+                await MainActor.run {
+                    errorMsg = error.localizedDescription
+                    isLoading = false
+                }
             }
         }
     }
 }
 
-// MARK: - Stage 3: Sign In
+// MARK: - 3. SIGN_IN Stage
 
 private struct SignInStageView: View {
     @Environment(\.mtmPalette) private var palette
@@ -374,7 +397,7 @@ private struct SignInStageView: View {
                         .font(.system(size: 24, weight: .heavy))
                         .foregroundColor(palette.textPrimary)
                     
-                    Text("Sign in to restore your schedules and settings.")
+                    Text("Sign in to restore your rules, streaks, and partner settings.")
                         .font(.system(size: 13))
                         .foregroundColor(palette.textSecondary)
                         .multilineTextAlignment(.center)
@@ -487,7 +510,7 @@ private struct SignInStageView: View {
     }
 }
 
-// MARK: - Stage 4: Permissions & App Swap Setup
+// MARK: - 4. PERMISSIONS Stage (Dedicated Interactive Screen Time + Notifications + Shortcuts Guide)
 
 private struct PermissionsStageView: View {
     @Environment(\.mtmPalette) private var palette
@@ -498,16 +521,17 @@ private struct PermissionsStageView: View {
     let onBackToDashboard: () -> Void
     let onContinue: () -> Void
     
+    @State private var notificationsAuthorized: Bool = false
     @State private var showDisclosureAlert: Bool = false
     @State private var showShortcutsGuide: Bool = false
     
     var body: some View {
-        VStack {
+        VStack(spacing: 0) {
             HStack {
                 Spacer()
                 if hasExistingSetup {
                     Button(action: onBackToDashboard) {
-                        Text("Dashboard")
+                        Text("Back to Dashboard")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(palette.textPrimary)
                             .padding(.horizontal, 16)
@@ -520,116 +544,189 @@ private struct PermissionsStageView: View {
                     Spacer().frame(height: 30)
                 }
             }
+            .padding(.horizontal, 24)
+            .padding(.top, 14)
             
-            Spacer()
-            
-            VStack(spacing: 16) {
-                ZStack {
-                    Circle()
-                        .fill(palette.primary.opacity(0.16))
-                        .frame(width: 60, height: 60)
-                    Image(systemName: "shield.lefthalf.filled")
-                        .font(.system(size: 28))
-                        .foregroundColor(palette.primary)
-                }
-                
-                Text("Enable Focus Permissions")
-                    .font(.system(size: 24, weight: .heavy))
-                    .foregroundColor(palette.textPrimary)
-                
-                Text("MakeTheMost uses Apple's Screen Time Shield API to intercept distracting apps and display your purposeful alternatives locally on-device.")
-                    .font(.system(size: 14))
-                    .foregroundColor(palette.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                
-                // Permission Row 1: Screen Time
-                Button(action: {
-                    if !screenTimeManager.isAuthorized {
-                        showDisclosureAlert = true
-                    }
-                }) {
-                    HStack(spacing: 14) {
-                        Image(systemName: screenTimeManager.isAuthorized ? "checkmark.circle.fill" : "shield.fill")
-                            .font(.system(size: 22))
-                            .foregroundColor(screenTimeManager.isAuthorized ? palette.primary : palette.warning)
-                        
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("1. Screen Time Interception")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(palette.textPrimary)
-                            Text(screenTimeManager.isAuthorized ? "Active & enabled" : "Tap to authorize FamilyControls shield")
-                                .font(.system(size: 12))
-                                .foregroundColor(screenTimeManager.isAuthorized ? palette.primary : palette.textSecondary)
-                        }
-                        
-                        Spacer()
-                        
-                        if !screenTimeManager.isAuthorized {
-                            Text("Enable")
-                                .font(.system(size: 12, weight: .heavy))
-                                .foregroundColor(palette.buttonOnPrimary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(palette.primary)
-                                .cornerRadius(8)
-                        }
-                    }
-                    .padding(16)
-                    .frostedCardStyle()
-                }
-                .buttonStyle(.plain)
-                
-                // Optional Row 2: Instant Zero-Click Shortcuts Automation
-                Button(action: { showShortcutsGuide = true }) {
-                    HStack(spacing: 14) {
-                        Image(systemName: "bolt.horizontal.circle.fill")
-                            .font(.system(size: 22))
+            ScrollView {
+                VStack(spacing: 16) {
+                    ZStack {
+                        Circle()
+                            .fill(palette.primary.opacity(0.16))
+                            .frame(width: 60, height: 60)
+                        Image(systemName: "shield.lefthalf.filled")
+                            .font(.system(size: 28))
                             .foregroundColor(palette.primary)
-                        
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("2. Zero-Click App Swap (Optional)")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(palette.textPrimary)
-                            Text("Instant redirection via Apple Shortcuts Automation")
-                                .font(.system(size: 12))
-                                .foregroundColor(palette.textSecondary)
-                        }
-                        
-                        Spacer()
-                        
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(palette.textMuted)
                     }
-                    .padding(16)
-                    .frostedCardStyle()
+                    .padding(.top, 12)
+                    
+                    Text("Permissions & Diagnostics")
+                        .font(.system(size: 24, weight: .heavy))
+                        .foregroundColor(palette.textPrimary)
+                    
+                    Text("All app and website blocking stays 100% private on-device via Apple's Screen Time API. Never reads keystrokes, messages, or browsing history.")
+                        .font(.system(size: 13.5))
+                        .foregroundColor(palette.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3)
+                        .padding(.bottom, 6)
+                    
+                    // Card 1: Screen Time Authorization
+                    PermissionStatusCard(
+                        iconName: "hourglass.badge.plus",
+                        title: "Screen Time Protection",
+                        description: "Required to shield distracting apps & websites during scheduled focus windows (100% on-device).",
+                        isActive: screenTimeManager.isAuthorized,
+                        buttonTitle: "Authorize Screen Time",
+                        onAction: {
+                            showDisclosureAlert = true
+                        }
+                    )
+                    
+                    // Card 2: Notifications Permission
+                    PermissionStatusCard(
+                        iconName: "bell.badge.fill",
+                        title: "Challenge Notifications",
+                        description: "Allows instant 1-tap transitions from the Screen Time shield directly into your Bypass Challenge.",
+                        isActive: notificationsAuthorized,
+                        buttonTitle: "Enable Notifications",
+                        onAction: requestNotificationsPermission
+                    )
+                    
+                    // Card 3: Optional Zero-Tap Apple Shortcuts App Swap Guide
+                    Button(action: { showShortcutsGuide = true }) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "bolt.horizontal.circle.fill")
+                                .font(.system(size: 22))
+                                .foregroundColor(palette.primary)
+                            
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("0-Tap Apple Shortcuts App Swap (Optional)")
+                                    .font(.system(size: 14.5, weight: .bold))
+                                    .foregroundColor(palette.textPrimary)
+                                Text("View setup guide for instant zero-click app redirection")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(palette.textSecondary)
+                            }
+                            
+                            Spacer()
+                            
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(palette.textMuted)
+                        }
+                        .padding(16)
+                        .frostedCardStyle()
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
             }
-            
-            Spacer()
             
             Button(action: onContinue) {
                 Text(primaryButtonText)
                     .primaryButtonStyle()
             }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
         }
-        .padding(24)
         .background(palette.background.ignoresSafeArea())
-        .alert("Screen Time Shield Disclosure", isPresented: $showDisclosureAlert) {
-            Button("Authorize Screen Time") {
+        .onAppear {
+            screenTimeManager.checkAuthorizationStatus()
+            refreshNotificationStatus()
+        }
+        .alert("Screen Time Privacy Disclosure", isPresented: $showDisclosureAlert) {
+            Button("Continue") {
                 Task {
                     await screenTimeManager.requestAuthorization()
                 }
             }
             Button("Not Now", role: .cancel) {}
         } message: {
-            Text("MakeTheMost uses Apple's Screen Time API solely to shield your chosen distracting apps and websites during focus hours.\n\n• 100% of enforcement runs locally on your iPhone.\n• Never reads keystrokes, messages, or personal browsing history.")
+            Text("MakeTheMost uses Apple's FamilyControls & ManagedSettings APIs solely to shield your selected distracting apps and websites during focus windows.\n\n• 100% private and local on your iPhone.\n• Never reads personal data, messages, or browsing history.")
         }
         .sheet(isPresented: $showShortcutsGuide) {
             ShortcutsSetupGuideView()
         }
+    }
+    
+    private func refreshNotificationStatus() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let granted = (settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional)
+            DispatchQueue.main.async {
+                self.notificationsAuthorized = granted
+            }
+        }
+    }
+    
+    private func requestNotificationsPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            DispatchQueue.main.async {
+                self.notificationsAuthorized = granted
+            }
+        }
+    }
+}
+
+private struct PermissionStatusCard: View {
+    @Environment(\.mtmPalette) private var palette
+    let iconName: String
+    let title: String
+    let description: String
+    let isActive: Bool
+    let buttonTitle: String
+    let onAction: () -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                HStack(spacing: 10) {
+                    Image(systemName: iconName)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(isActive ? palette.primary : palette.warning)
+                    Text(title)
+                        .font(.system(size: 15.5, weight: .bold))
+                        .foregroundColor(palette.textPrimary)
+                }
+                
+                Spacer()
+                
+                // Live Status Badge ("Active" vs "Action Needed")
+                HStack(spacing: 4) {
+                    Image(systemName: isActive ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .font(.system(size: 11))
+                    Text(isActive ? "Active" : "Action Needed")
+                        .font(.system(size: 11, weight: .heavy))
+                }
+                .foregroundColor(isActive ? palette.alertSuccessText : palette.alertWarningText)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(isActive ? palette.alertSuccessBg : palette.alertWarningBg)
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(isActive ? palette.alertSuccessBorder : palette.alertWarningBorder, lineWidth: 1)
+                )
+            }
+            
+            Text(description)
+                .font(.system(size: 12.5))
+                .foregroundColor(palette.textSecondary)
+                .lineSpacing(2)
+            
+            if !isActive {
+                Button(action: onAction) {
+                    Text(buttonTitle)
+                        .font(.system(size: 13, weight: .heavy))
+                        .foregroundColor(palette.buttonOnPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(palette.primary)
+                        .cornerRadius(10)
+                }
+            }
+        }
+        .padding(16)
+        .frostedCardStyle()
     }
 }
 

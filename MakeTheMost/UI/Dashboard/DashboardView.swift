@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Clean, uncluttered Dashboard matching Android's DashboardScreen.kt
+/// Clean, Uncluttered Dashboard matching Spec Section 4 & DashboardScreen.kt
 public struct DashboardView: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
@@ -19,7 +19,7 @@ public struct DashboardView: View {
             ProfileView(onBack: { showProfileScreen = false })
         } else {
             VStack(spacing: 0) {
-                // 1. Top Header (Chime style matching Android)
+                // 1. Top Header Row
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -37,7 +37,7 @@ public struct DashboardView: View {
                         
                         Spacer()
                         
-                        // Single Profile & Settings Circular Avatar Button
+                        // Single 40pt Circular Profile Avatar Button (FrostedCard fill, 1pt border)
                         Button(action: { showProfileScreen = true }) {
                             ZStack {
                                 Circle()
@@ -61,12 +61,12 @@ public struct DashboardView: View {
                         .buttonStyle(.plain)
                     }
                     
-                    // Permission Warning Banner (only shown if Screen Time permission is off)
+                    // 2. Conditional Red Permission Warning Banner (ONLY visible when Screen Time is OFF)
                     if !screenTimeManager.isAuthorized {
                         Button(action: {
                             appState.currentScreen = .onboarding(isFromDashboard: true)
                         }) {
-                            Text("⚠️ App Swapping Disabled: Screen Time permission is off. Tap here to enable in Settings.")
+                            Text("⚠️ App Swapping Disabled: Screen Time permission is off. Tap here to enable.")
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(palette.alertErrorText)
                                 .multilineTextAlignment(.leading)
@@ -84,14 +84,19 @@ public struct DashboardView: View {
                         .buttonStyle(.plain)
                     }
                     
-                    // 15-Minute Active Reward Window Banner (only shown during active 15m unlock)
+                    // 3. End-of-Month Compliance Banner (ONLY shown after day 30 of the cycle)
+                    if appState.isEndOfMonthEvaluationReady {
+                        EndOfMonthComplianceBanner(report: appState.complianceReport)
+                    }
+                    
+                    // Active 15-Min Bypass Countdown (only visible when an active bypass timer is ticking)
                     RewardWindowBannerView()
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 14)
                 .padding(.bottom, 8)
                 
-                // 2. Center Active Schedules List
+                // 4. Schedules List Section
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -112,7 +117,7 @@ public struct DashboardView: View {
                         .padding(.bottom, 2)
                         
                         if appState.schedules.isEmpty {
-                            // Clean Empty State Card matching Android
+                            // Empty State Card
                             VStack(spacing: 8) {
                                 Text("No schedules created yet")
                                     .font(.system(size: 15, weight: .bold))
@@ -126,17 +131,13 @@ public struct DashboardView: View {
                                 Button(action: {
                                     appState.currentScreen = .ruleBuilder(scheduleToEdit: nil)
                                 }) {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "plus")
-                                            .font(.system(size: 14, weight: .bold))
-                                        Text("Create Schedule")
-                                            .font(.system(size: 14, weight: .bold))
-                                    }
-                                    .foregroundColor(palette.buttonOnPrimary)
-                                    .padding(.horizontal, 18)
-                                    .padding(.vertical, 11)
-                                    .background(palette.primary)
-                                    .cornerRadius(12)
+                                    Text("+ Create Schedule")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundColor(palette.buttonOnPrimary)
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 11)
+                                        .background(palette.primary)
+                                        .cornerRadius(12)
                                 }
                                 .padding(.top, 6)
                             }
@@ -156,7 +157,11 @@ public struct DashboardView: View {
                                         viewingScheduleDetails = schedule
                                     },
                                     onEdit: {
-                                        appState.currentScreen = .ruleBuilder(scheduleToEdit: schedule)
+                                        if isLocked {
+                                            appState.showToast("Locked! Settings cannot be changed while this schedule is active.")
+                                        } else {
+                                            appState.currentScreen = .ruleBuilder(scheduleToEdit: schedule)
+                                        }
                                     },
                                     onDelete: {
                                         _ = appState.deleteScheduleIfUnlocked(schedule.id)
@@ -179,5 +184,41 @@ public struct DashboardView: View {
                 }
             }
         }
+    }
+}
+
+private struct EndOfMonthComplianceBanner: View {
+    @Environment(\.mtmPalette) private var palette
+    let report: MonthlyComplianceReport
+    
+    var body: some View {
+        let achieved = report.qualifiesForMonthlyGoal
+        let scheduledHours = report.combinedScheduledMinutes / 60
+        let pct = Int(report.combinedAdherencePercentage)
+        
+        VStack(alignment: .leading, spacing: 3) {
+            Text("END-OF-MONTH COMPLIANCE SCORE")
+                .font(.system(size: 11, weight: .heavy))
+                .foregroundColor(achieved ? palette.alertSuccessText : palette.alertWarningText)
+            
+            Text(
+                achieved
+                ? "Goal Achieved! \(scheduledHours)h scheduled with \(pct)% locked. Monthly Focus Discipline Goal achieved!"
+                : !report.hasMetMinimumScheduledHours
+                    ? "\(scheduledHours)h of 30h scheduled (\(pct)% locked). Minimum 30h required for Monthly Goal."
+                    : "\(scheduledHours)h scheduled with \(pct)% locked (≥75% lock required for Monthly Goal)."
+            )
+            .font(.system(size: 13))
+            .foregroundColor(palette.textPrimary)
+            .lineSpacing(2)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(achieved ? palette.alertSuccessBg : palette.alertWarningBg)
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(achieved ? palette.alertSuccessBorder : palette.alertWarningBorder, lineWidth: 1)
+        )
     }
 }

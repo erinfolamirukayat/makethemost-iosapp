@@ -5,8 +5,10 @@ import ManagedSettings
 import DeviceActivity
 
 /// Primary coordinator for FamilyControls, ManagedSettings, and DeviceActivity monitoring.
+/// Implements all 3 blocking triggers including exact 15:00 background re-lock.
 public final class ScreenTimeManager: ObservableObject {
     public static let shared = ScreenTimeManager()
+    public static let bypassRelockActivityName = "mtm_bypass_relock"
     
     @Published public private(set) var isAuthorized: Bool = false
     @Published public var activitySelection = FamilyActivitySelection()
@@ -38,7 +40,7 @@ public final class ScreenTimeManager: ObservableObject {
                 self.isAuthorized = (AuthorizationCenter.shared.authorizationStatus == .approved)
             }
         } catch {
-            print("ScreenTimeManager: Authorization failed with error: \(error.localizedDescription)")
+            print("ScreenTimeManager: Authorization failed: \(error.localizedDescription)")
             await MainActor.run {
                 self.isAuthorized = false
             }
@@ -68,7 +70,7 @@ public final class ScreenTimeManager: ObservableObject {
         evaluateAndApplyShields()
     }
     
-    // MARK: - Shield Management
+    // MARK: - Shield Evaluation & Application (Trigger 1: Active Schedule)
     
     public func evaluateAndApplyShields() {
         let schedules = AppGroupStorage.shared.loadSchedules()
@@ -87,44 +89,56 @@ public final class ScreenTimeManager: ObservableObject {
     }
     
     public func applyShields(activeSchedule: MakeTheMostSchedule? = nil) {
+        let schedule = activeSchedule ?? AppGroupStorage.shared.loadSchedules().first
+        
+        // Build custom web domain set from schedule's URL targets
+        let customDomains: Set<WebDomain> = Set(
+            (schedule?.targetConfigs ?? [])
+                .filter { $0.isUrl && !$0.identifier.isEmpty }
+                .map { WebDomain(domain: $0.identifier) }
+        )
+        
         #if !targetEnvironment(simulator)
         guard !activitySelection.applicationTokens.isEmpty ||
               !activitySelection.categoryTokens.isEmpty ||
-              !activitySelection.webDomainTokens.isEmpty else {
+              !activitySelection.webDomainTokens.isEmpty ||
+              !customDomains.isEmpty else {
             return
         }
         #endif
         
-        let schedule = activeSchedule ?? AppGroupStorage.shared.loadSchedules().first
         let shieldConfig: SharedShieldConfig
         if schedule?.defaultAction == .motivationCard,
            let card = schedule?.defaultMotivationCards.randomElement() {
             shieldConfig = SharedShieldConfig(
-                title: "Mindful Pause",
+                title: "Make The Most of this time",
                 scriptureText: card,
-                scriptureReference: schedule?.name ?? "MakeTheMost",
-                swapAppButtonTitle: "Stay Focused",
-                swapAppUrlScheme: schedule?.swapAppUrl ?? AppGroupConstants.defaultSwapAppUrl,
-                challengeButtonTitle: "15-Min Bypass Challenge"
+                scriptureReference: schedule?.name ?? "Motivation Card",
+                swapAppButtonTitle: "I'll Focus Now",
+                swapAppUrlScheme: "\(AppGroupConstants.appUrlScheme)://redirect",
+                challengeButtonTitle: "Bypass Challenge"
             )
         } else {
             let randomPrompt = NkjvScriptureLibrary.randomPrompt(difficulty: .easy)
-            let swapLabel = schedule?.swapAppLabel ?? "Bible App"
+            let swapLabel = schedule?.swapAppLabel ?? "YouVersion Bible"
             shieldConfig = SharedShieldConfig(
                 title: "MakeTheMost",
                 scriptureText: randomPrompt.text,
                 scriptureReference: randomPrompt.reference,
-                swapAppButtonTitle: "Open \(swapLabel)",
+                swapAppButtonTitle: "Swap to \(swapLabel)",
                 swapAppUrlScheme: schedule?.swapAppUrl ?? AppGroupConstants.defaultSwapAppUrl,
-                challengeButtonTitle: "15-Min Bypass Challenge"
+                challengeButtonTitle: "Bypass Challenge"
             )
         }
         AppGroupStorage.shared.updateShieldConfig(shieldConfig)
         
         #if !targetEnvironment(simulator)
-        managedStore.shield.applications = activitySelection.applicationTokens
-        managedStore.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(activitySelection.categoryTokens)
-        managedStore.shield.webDomains = activitySelection.webDomainTokens
+        managedStore.shield.applications = activitySelection.applicationTokens.isEmpty ? nil : activitySelection.applicationTokens
+        managedStore.shield.applicationCategories = activitySelection.categoryTokens.isEmpty
+            ? nil
+            : ShieldSettings.ActivityCategoryPolicy.specific(activitySelection.categoryTokens)
+        let combinedWebDomains = activitySelection.webDomainTokens.union(customDomains)
+        managedStore.shield.webDomains = combinedWebDomains.isEmpty ? nil : combinedWebDomains
         #endif
         
         DispatchQueue.main.async {
@@ -144,12 +158,43 @@ public final class ScreenTimeManager: ObservableObject {
         }
     }
     
-    // MARK: - 15-Minute Reward Window
+    // MARK: - Trigger 3: 15-Minute Bypass & Exact 15:00 Background Re-Lock
     
     public func activate15MinuteRewardWindow() {
         AppGroupStorage.shared.grant15MinuteRewardWindow()
         liftShields()
+        scheduleExact15MinuteBackgroundRelock()
         startRewardWindowTicker()
+    }
+    
+    /// Schedules a DeviceActivitySchedule starting at exact minute 15:00 so DeviceActivityMonitorExtension
+    /// wakes in the background and immediately re-applies ManagedSettingsStore shields even while the user
+    /// is actively inside the unshielded app.
+    private func scheduleExact15MinuteBackgroundRelock() {
+        #if !targetEnvironment(simulator)
+        let relockName = DeviceActivityName(Self.bypassRelockActivityName)
+        activityCenter.stopMonitoring([relockName])
+        
+        let expiryDate = Date().addingTimeInterval(AppGroupConstants.defaultRewardWindowSeconds)
+        // Interval must be >= 15m per Apple DeviceActivityCenter rules; intervalDidStart fires at exact expiryDate!
+        let windowEndDate = expiryDate.addingTimeInterval(20 * 60)
+        
+        let calendar = Calendar.current
+        let startComps = calendar.dateComponents([.hour, .minute, .second], from: expiryDate)
+        let endComps = calendar.dateComponents([.hour, .minute, .second], from: windowEndDate)
+        
+        let relockSchedule = DeviceActivitySchedule(
+            intervalStart: startComps,
+            intervalEnd: endComps,
+            repeats: false
+        )
+        
+        do {
+            try activityCenter.startMonitoring(relockName, during: relockSchedule)
+        } catch {
+            print("ScreenTimeManager: Failed to schedule 15-min relock monitor: \(error.localizedDescription)")
+        }
+        #endif
     }
     
     private func startRewardWindowTicker() {
@@ -163,37 +208,42 @@ public final class ScreenTimeManager: ObservableObject {
                 self.rewardWindowRemainingSeconds = remaining
                 
                 if wasRewarded && remaining <= 0 {
+                    // Exact app-side re-lock at 15:00
                     self.evaluateAndApplyShields()
                 }
             }
     }
     
-    // MARK: - DeviceActivity Monitoring Schedule Registration
+    // MARK: - Trigger 2: DeviceActivity Schedule Registration (Active Mid-Session Shielding)
     
     public func registerSchedulesWithDeviceActivity(schedules: [MakeTheMostSchedule]) {
         #if !targetEnvironment(simulator)
-        activityCenter.stopMonitoring()
+        // Stop all schedule monitors except an active 15-min bypass relock monitor
+        let existingNames = schedules.map { DeviceActivityName($0.id) }
+        if !existingNames.isEmpty {
+            activityCenter.stopMonitoring(existingNames)
+        }
         
         for schedule in schedules where schedule.isEnabled {
-            let startHour = schedule.startTimeMinutes / 60
-            let startMinute = schedule.startTimeMinutes % 60
-            let endHour = schedule.endTimeMinutes / 60
-            let endMinute = schedule.endTimeMinutes % 60
-            
-            let startComponents = DateComponents(hour: startHour, minute: startMinute)
-            let endComponents = DateComponents(hour: endHour, minute: endMinute)
+            let startComps = DateComponents(
+                hour: schedule.startTimeMinutes / 60,
+                minute: schedule.startTimeMinutes % 60
+            )
+            let endComps = DateComponents(
+                hour: schedule.endTimeMinutes / 60,
+                minute: schedule.endTimeMinutes % 60
+            )
             
             let activitySchedule = DeviceActivitySchedule(
-                intervalStart: startComponents,
-                intervalEnd: endComponents,
+                intervalStart: startComps,
+                intervalEnd: endComps,
                 repeats: true
             )
             
-            let activityName = DeviceActivityName(schedule.id)
             do {
-                try activityCenter.startMonitoring(activityName, during: activitySchedule)
+                try activityCenter.startMonitoring(DeviceActivityName(schedule.id), during: activitySchedule)
             } catch {
-                print("Failed to register schedule with DeviceActivityCenter: \(error)")
+                print("ScreenTimeManager: Failed to register schedule \(schedule.name): \(error.localizedDescription)")
             }
         }
         #endif

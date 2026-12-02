@@ -1,7 +1,9 @@
 import Foundation
 import ManagedSettings
+import UserNotifications
 
-/// Handles user interactions on the Screen Time shield buttons.
+/// Handles user button taps on the system Screen Time shield and dispatches an instant
+/// local notification + App Group deep-link state into MakeTheMost's Redirection or Single-Tap Challenge screen.
 public class ShieldActionExtension: ShieldActionDelegate {
     
     public override func handle(
@@ -32,19 +34,47 @@ public class ShieldActionExtension: ShieldActionDelegate {
         action: ShieldAction,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
+        let storage = AppGroupStorage.shared
+        let config = storage.loadShieldConfig()
+        
         switch action {
         case .primaryButtonPressed:
-            // 1-Tap App Swap: User tapped "Open Bible App" / Swap App
-            AppGroupConstants.sharedDefaults.set(true, forKey: "mtm_pending_swap_request")
+            // Primary Button: App Swap / Mindful Redirection Notice
+            storage.pendingExtensionDestination = "redirect"
+            dispatchTransitionNotification(
+                title: "MakeTheMost Habit Redirection",
+                body: "Tap to \(config.swapAppButtonTitle.lowercased()).",
+                destination: "redirect"
+            )
             completionHandler(.close)
             
         case .secondaryButtonPressed:
-            // Breakout Challenge: User wants to earn a 15-minute unshield window
-            AppGroupConstants.sharedDefaults.set(true, forKey: "mtm_pending_breakout_request")
+            // Secondary Button: Direct Single-Tap 15-Minute Bypass Challenge
+            storage.pendingExtensionDestination = "breakout"
+            dispatchTransitionNotification(
+                title: "15-Minute Bypass Challenge",
+                body: "Tap to start your Bypass Challenge right away.",
+                destination: "breakout"
+            )
             completionHandler(.close)
             
         @unknown default:
             completionHandler(.close)
         }
+    }
+    
+    private func dispatchTransitionNotification(title: String, body: String, destination: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = ["dest": destination]
+        
+        let request = UNNotificationRequest(
+            identifier: "mtm_shield_transition_\(destination)",
+            content: content,
+            trigger: nil // Deliver immediately
+        )
+        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
 }
