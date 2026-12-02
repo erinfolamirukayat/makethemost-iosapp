@@ -1,39 +1,41 @@
 import SwiftUI
 
 public struct RewardWindowBannerView: View {
+    @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
-    @EnvironmentObject var appState: AppState
+    
+    public init() {}
     
     public var body: some View {
         if screenTimeManager.rewardWindowRemainingSeconds > 0 {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Image(systemName: "timer")
-                    .font(.title2)
-                    .foregroundColor(Theme.warmAmber)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(palette.alertWarningText)
                 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("15-Min Shield Reward Active")
-                        .font(.subheadline)
-                        .fontWeight(.bold)
-                        .foregroundColor(Theme.textPrimary)
+                    Text("15-Min Temporary Unlock Active")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(palette.textPrimary)
                     
-                    Text("\(formattedRemainingTime) remaining before shields restore")
-                        .font(.caption)
-                        .foregroundColor(Theme.textSecondary)
+                    Text("Shields restore automatically when timer ends")
+                        .font(.system(size: 11))
+                        .foregroundColor(palette.textSecondary)
                 }
                 
                 Spacer()
                 
                 Text(formattedRemainingTime)
-                    .font(.system(size: 18, weight: .bold, design: .monospaced))
-                    .foregroundColor(Theme.electricEmerald)
+                    .font(.system(size: 16, weight: .heavy, design: .monospaced))
+                    .foregroundColor(palette.primary)
             }
-            .padding(16)
-            .background(Theme.elevatedSlate)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(palette.alertWarningBg)
             .cornerRadius(12)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(Theme.warmAmber.opacity(0.6), lineWidth: 1.5)
+                    .stroke(palette.alertWarningBorder, lineWidth: 1)
             )
         }
     }

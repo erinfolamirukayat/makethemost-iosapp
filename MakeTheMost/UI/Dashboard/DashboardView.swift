@@ -1,208 +1,183 @@
 import SwiftUI
-import FamilyControls
 
+/// Clean, uncluttered Dashboard matching Android's DashboardScreen.kt
 public struct DashboardView: View {
+    @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
-    @State private var selectedScheduleForEdit: MakeTheMostSchedule?
-    @State private var showActivityPicker: Bool = false
+    
+    @State private var showProfileScreen: Bool = false
+    @State private var viewingScheduleDetails: MakeTheMostSchedule? = nil
+    @State private var currentTime: Date = Date()
+    
+    private let minuteTicker = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+    
+    public init() {}
     
     public var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 20) {
-                    // Screen Time Permission Callout (if needed)
-                    if !screenTimeManager.isAuthorized {
-                        ScreenTimePermissionCard()
+        if showProfileScreen {
+            ProfileView(onBack: { showProfileScreen = false })
+        } else {
+            VStack(spacing: 0) {
+                // 1. Top Header (Chime style matching Android)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("MakeTheMost")
+                                .font(.system(size: 24, weight: .black))
+                                .tracking(-0.5)
+                                .foregroundColor(palette.textPrimary)
+                            
+                            if let name = appState.userAccount?.fullName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                                Text("Hi, \(name)")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(palette.textSecondary)
+                            }
+                        }
+                        
+                        Spacer()
+                        
+                        // Single Profile & Settings Circular Avatar Button
+                        Button(action: { showProfileScreen = true }) {
+                            ZStack {
+                                Circle()
+                                    .fill(palette.card)
+                                    .frame(width: 40, height: 40)
+                                    .overlay(
+                                        Circle().stroke(palette.border, lineWidth: 1)
+                                    )
+                                
+                                if let firstChar = appState.userAccount?.fullName.trimmingCharacters(in: .whitespaces).first {
+                                    Text(String(firstChar).uppercased())
+                                        .font(.system(size: 16, weight: .heavy))
+                                        .foregroundColor(palette.primary)
+                                } else {
+                                    Image(systemName: "person.fill")
+                                        .font(.system(size: 18))
+                                        .foregroundColor(palette.textPrimary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
                     
-                    // Reward Window Countdown Banner (if active)
+                    // Permission Warning Banner (only shown if Screen Time permission is off)
+                    if !screenTimeManager.isAuthorized {
+                        Button(action: {
+                            appState.currentScreen = .onboarding(isFromDashboard: true)
+                        }) {
+                            Text("⚠️ App Swapping Disabled: Screen Time permission is off. Tap here to enable in Settings.")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(palette.alertErrorText)
+                                .multilineTextAlignment(.leading)
+                                .lineSpacing(2)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(palette.alertErrorBg)
+                                .cornerRadius(12)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(palette.alertErrorBorder, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
+                    // 15-Minute Active Reward Window Banner (only shown during active 15m unlock)
                     RewardWindowBannerView()
-                    
-                    // Main Status Card
-                    MainStatusCard()
-                    
-                    // Schedules Section
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 14)
+                .padding(.bottom, 8)
+                
+                // 2. Center Active Schedules List
+                ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text("Focus Schedules")
-                                .font(.title3)
-                                .fontWeight(.bold)
-                                .foregroundColor(Theme.textPrimary)
+                            Text("Your Schedules (\(appState.schedules.count))")
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundColor(palette.textPrimary)
                             
                             Spacer()
                             
                             Button(action: {
-                                let newSchedule = MakeTheMostSchedule(
-                                    name: "New Focus Schedule",
-                                    startTimeMinutes: 9 * 60,
-                                    endTimeMinutes: 17 * 60
-                                )
-                                selectedScheduleForEdit = newSchedule
+                                appState.currentScreen = .ruleBuilder(scheduleToEdit: nil)
                             }) {
-                                Image(systemName: "plus.circle.fill")
-                                    .font(.title3)
-                                    .foregroundColor(Theme.electricEmerald)
+                                Text("+ New Schedule")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(palette.primary)
                             }
                         }
+                        .padding(.bottom, 2)
                         
                         if appState.schedules.isEmpty {
-                            Text("No focus schedules configured. Tap + to add one.")
-                                .font(.subheadline)
-                                .foregroundColor(Theme.textMuted)
-                                .padding(.vertical, 20)
+                            // Clean Empty State Card matching Android
+                            VStack(spacing: 8) {
+                                Text("No schedules created yet")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(palette.textPrimary)
+                                
+                                Text("Create a schedule to swap distracting apps or show Motivation Cards.")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(palette.textSecondary)
+                                    .multilineTextAlignment(.center)
+                                
+                                Button(action: {
+                                    appState.currentScreen = .ruleBuilder(scheduleToEdit: nil)
+                                }) {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 14, weight: .bold))
+                                        Text("Create Schedule")
+                                            .font(.system(size: 14, weight: .bold))
+                                    }
+                                    .foregroundColor(palette.buttonOnPrimary)
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 11)
+                                    .background(palette.primary)
+                                    .cornerRadius(12)
+                                }
+                                .padding(.top, 6)
+                            }
+                            .padding(24)
+                            .frame(maxWidth: .infinity)
+                            .frostedCardStyle()
                         } else {
                             ForEach(appState.schedules) { schedule in
-                                ScheduleCardView(
+                                let isLocked = !ScheduleEvaluator.canEditScheduleSettings(
                                     schedule: schedule,
-                                    onEdit: {
-                                        selectedScheduleForEdit = schedule
+                                    now: currentTime
+                                )
+                                CompactScheduleRow(
+                                    schedule: schedule,
+                                    isLocked: isLocked,
+                                    onClick: {
+                                        viewingScheduleDetails = schedule
                                     },
-                                    onTriggerBreakout: {
-                                        appState.activeChallengeToPresent = schedule.challengeCategory
-                                        appState.isBreakoutSheetPresented = true
+                                    onEdit: {
+                                        appState.currentScreen = .ruleBuilder(scheduleToEdit: schedule)
+                                    },
+                                    onDelete: {
+                                        _ = appState.deleteScheduleIfUnlocked(schedule.id)
                                     }
                                 )
                             }
                         }
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 16)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
             }
-            .background(Theme.deepObsidian.ignoresSafeArea())
-            .navigationTitle("MakeTheMost")
-            .sheet(item: $selectedScheduleForEdit) { schedule in
-                ScheduleEditView(schedule: schedule) { updated in
-                    if let idx = appState.schedules.firstIndex(where: { $0.id == updated.id }) {
-                        var list = appState.schedules
-                        list[idx] = updated
-                        appState.saveSchedules(list)
-                    } else {
-                        var list = appState.schedules
-                        list.append(updated)
-                        appState.saveSchedules(list)
-                    }
+            .background(palette.background.ignoresSafeArea())
+            .onReceive(minuteTicker) { now in
+                currentTime = now
+            }
+            .sheet(item: $viewingScheduleDetails) { schedule in
+                ScheduleDetailsModal(schedule: schedule) {
+                    appState.currentScreen = .ruleBuilder(scheduleToEdit: schedule)
                 }
             }
         }
-    }
-}
-
-// MARK: - Subviews
-
-struct MainStatusCard: View {
-    @EnvironmentObject var screenTimeManager: ScreenTimeManager
-    @EnvironmentObject var appState: AppState
-    
-    var body: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle()
-                        .fill(screenTimeManager.isShieldActive ? Theme.electricEmerald.opacity(0.2) : Theme.elevatedSlate)
-                        .frame(width: 52, height: 52)
-                    
-                    Image(systemName: screenTimeManager.isShieldActive ? "shield.fill" : "shield.slash")
-                        .font(.title2)
-                        .foregroundColor(screenTimeManager.isShieldActive ? Theme.electricEmerald : Theme.textMuted)
-                }
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(screenTimeManager.isShieldActive ? "Shields Active & Armed" : "Ready & Monitoring")
-                        .font(.headline)
-                        .foregroundColor(Theme.textPrimary)
-                    
-                    Text(screenTimeManager.isShieldActive ? "Distracting apps are shielded" : "Focus windows will engage automatically")
-                        .font(.caption)
-                        .foregroundColor(Theme.textSecondary)
-                }
-                
-                Spacer()
-            }
-            
-            Divider()
-                .background(Theme.subtleBorder)
-            
-            HStack(spacing: 12) {
-                Button(action: {
-                    appState.activeChallengeToPresent = appState.schedules.first?.challengeCategory ?? .physicalSquats
-                    appState.isBreakoutSheetPresented = true
-                }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "figure.run")
-                        Text("Breakout Challenge")
-                    }
-                    .font(.caption)
-                    .fontWeight(.bold)
-                    .foregroundColor(Theme.warmAmber)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Theme.warmAmber.opacity(0.12))
-                    .cornerRadius(8)
-                }
-                
-                Button(action: {
-                    appState.activeTab = 2 // Jump to App Swap settings
-                }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.triangle.swap")
-                        Text("App Swap Mode")
-                    }
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundColor(Theme.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Theme.elevatedSlate)
-                    .cornerRadius(8)
-                }
-            }
-        }
-        .padding(18)
-        .frostedCardStyle()
-    }
-}
-
-
-struct ScreenTimePermissionCard: View {
-    @EnvironmentObject var screenTimeManager: ScreenTimeManager
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "exclamationmark.shield.fill")
-                    .foregroundColor(Theme.warmAmber)
-                Text("Screen Time Access Required")
-                    .font(.subheadline)
-                    .fontWeight(.bold)
-                    .foregroundColor(Theme.textPrimary)
-            }
-            
-            Text("Apple requires Screen Time permission to enable app interception and Shields.")
-                .font(.caption)
-                .foregroundColor(Theme.textSecondary)
-            
-            Button("Grant Screen Time Permission") {
-                Task {
-                    await screenTimeManager.requestAuthorization()
-                }
-            }
-            .font(.caption)
-            .fontWeight(.bold)
-            .foregroundColor(Color(hex: 0x032218))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(Theme.warmAmber)
-            .cornerRadius(8)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.warmAmber.opacity(0.12))
-        .cornerRadius(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Theme.warmAmber.opacity(0.4), lineWidth: 1)
-        )
     }
 }

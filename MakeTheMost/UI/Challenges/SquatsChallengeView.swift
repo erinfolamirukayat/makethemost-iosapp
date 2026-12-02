@@ -1,54 +1,54 @@
 import SwiftUI
 
 public struct SquatsChallengeView: View {
+    @Environment(\.mtmPalette) private var palette
     @StateObject private var detector: SquatMotionDetector
-    @EnvironmentObject var appState: AppState
-    @Environment(\.dismiss) private var dismiss
     
     private let targetReps: Int
+    private let onCompleted: () -> Void
     private let hapticFeedback = UIImpactFeedbackGenerator(style: .medium)
     
-    public init(difficulty: ChallengeDifficulty) {
+    public init(difficulty: ChallengeDifficulty, onCompleted: @escaping () -> Void = {}) {
         self.targetReps = difficulty.squatCount
+        self.onCompleted = onCompleted
         _detector = StateObject(wrappedValue: SquatMotionDetector(targetReps: difficulty.squatCount))
     }
     
     public var body: some View {
         VStack(spacing: 28) {
-            // Header instructions
             VStack(spacing: 8) {
-                Text("Physical Reset")
+                Text("Physical Exercise")
                     .font(.caption)
                     .fontWeight(.bold)
-                    .foregroundColor(Theme.warmAmber)
+                    .foregroundColor(palette.warning)
                     .textCase(.uppercase)
                     .tracking(2)
                 
-                Text("Break Screen Trance")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .foregroundColor(Theme.textPrimary)
+                Text("Complete \(targetReps) Bodyweight Squats")
+                    .font(.title3)
+                    .fontWeight(.heavy)
+                    .foregroundColor(palette.textPrimary)
                 
-                Text("Place phone in pocket or hold firmly against your chest while performing full bodyweight squats.")
+                Text("Place phone in your pocket or hold firmly against your chest while performing full squats.")
                     .font(.subheadline)
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(palette.textSecondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, 16)
             }
+            .padding(.top, 16)
             
             Spacer()
             
-            // Circular Rep Counter
             ZStack {
                 Circle()
-                    .stroke(Theme.subtleBorder, lineWidth: 16)
+                    .stroke(palette.border, lineWidth: 16)
                     .frame(width: 200, height: 200)
                 
                 Circle()
-                    .trim(from: 0, to: CGFloat(detector.repCount) / CGFloat(targetReps))
+                    .trim(from: 0, to: CGFloat(detector.repCount) / CGFloat(max(1, targetReps)))
                     .stroke(
                         LinearGradient(
-                            colors: [Theme.electricEmerald, Theme.emeraldGlow],
+                            colors: [palette.primary, palette.primaryGlow],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -61,66 +61,43 @@ public struct SquatsChallengeView: View {
                 VStack(spacing: 4) {
                     Text("\(detector.repCount)")
                         .font(.system(size: 64, weight: .black, design: .rounded))
-                        .foregroundColor(Theme.textPrimary)
+                        .foregroundColor(palette.textPrimary)
                     
                     Text("of \(targetReps) reps")
                         .font(.subheadline)
                         .fontWeight(.semibold)
-                        .foregroundColor(Theme.textMuted)
+                        .foregroundColor(palette.textMuted)
                 }
             }
             
-            // Motion Phase Badge
-            VStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: "figure.run")
-                        .foregroundColor(phaseColor)
-                    
-                    Text(detector.currentPhase.instructionText)
-                        .font(.headline)
-                        .foregroundColor(Theme.textPrimary)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(Theme.elevatedSlate)
-                .cornerRadius(12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(phaseColor.opacity(0.5), lineWidth: 1)
-                )
+            HStack(spacing: 8) {
+                Image(systemName: "figure.strengthtraining.functional")
+                    .foregroundColor(phaseColor)
+                
+                Text(detector.currentPhase.instructionText)
+                    .font(.headline)
+                    .foregroundColor(palette.textPrimary)
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(palette.surface)
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(phaseColor.opacity(0.5), lineWidth: 1)
+            )
             
             Spacer()
-            
-            // Actions
-            VStack(spacing: 12) {
-                #if DEBUG
-                // Simulator testing button
-                Button("Simulate 1 Rep (Testing)") {
-                    detector.simulateRepetition()
-                }
-                .font(.footnote)
-                .foregroundColor(Theme.textMuted)
-                #endif
-                
-                Button("Cancel Challenge") {
-                    detector.stop()
-                    dismiss()
-                }
-                .foregroundColor(Theme.crimsonPulse)
-                .font(.subheadline)
-            }
-            .padding(.bottom, 24)
         }
-        .padding()
-        .background(Theme.deepObsidian.ignoresSafeArea())
+        .padding(24)
+        .background(palette.background.ignoresSafeArea())
         .onAppear {
             detector.onRepCounted = { _ in
                 hapticFeedback.impactOccurred()
             }
             detector.onChallengeCompleted = {
                 hapticFeedback.impactOccurred()
-                appState.completeBreakoutChallenge()
+                onCompleted()
             }
             detector.start(targetReps: targetReps)
         }
@@ -131,10 +108,10 @@ public struct SquatsChallengeView: View {
     
     private var phaseColor: Color {
         switch detector.currentPhase {
-        case .ready: return Theme.electricEmerald
-        case .descending: return Theme.warmAmber
-        case .ascending: return Theme.royalIndigo
-        case .completed: return Theme.electricEmerald
+        case .ready: return palette.primary
+        case .descending: return palette.warning
+        case .ascending: return palette.secondary
+        case .completed: return palette.primary
         }
     }
 }

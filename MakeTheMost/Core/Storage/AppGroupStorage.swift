@@ -9,14 +9,26 @@ public final class AppGroupStorage {
     
     private init() {}
     
+    // MARK: - Onboarding & Theme
+    
+    public var hasCompletedOnboarding: Bool {
+        get { defaults.bool(forKey: "mtm_onboarding_completed") && loadUserAccount() != nil }
+        set { defaults.set(newValue, forKey: "mtm_onboarding_completed") }
+    }
+    
+    public var themeMode: String {
+        get { defaults.string(forKey: "mtm_app_theme_mode") ?? "DARK" }
+        set { defaults.set(newValue, forKey: "mtm_app_theme_mode") }
+    }
+    
     // MARK: - Schedules
     
     public func loadSchedules() -> [MakeTheMostSchedule] {
         guard let data = defaults.data(forKey: AppGroupConstants.keySchedules),
               let list = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data) else {
-            return [defaultSchedule()]
+            return []
         }
-        return list.isEmpty ? [defaultSchedule()] : list
+        return list
     }
     
     public func saveSchedules(_ schedules: [MakeTheMostSchedule]) {
@@ -25,21 +37,26 @@ public final class AppGroupStorage {
         }
     }
     
-    public func defaultSchedule() -> MakeTheMostSchedule {
-        MakeTheMostSchedule(
-            id: "default_work_focus",
-            name: "Daily Work Focus",
-            isEnabled: true,
-            startTimeMinutes: 9 * 60,   // 9:00 AM
-            endTimeMinutes: 17 * 60,   // 5:00 PM
-            activeDaysOfWeek: [2, 3, 4, 5, 6], // Monday to Friday
-            challengeCategory: .physicalSquats,
-            challengeDifficulty: .easy,
-            defaultAction: .directAppSwap,
-            swapAppUrl: AppGroupConstants.defaultSwapAppUrl,
-            swapAppLabel: "Bible App (YouVersion)",
-            motivationCards: ["Pray & Reflect", "Read Scripture", "Deep Work Focus"]
-        )
+    public func decodeSchedulesFromCloudJson(_ jsonString: String?) -> [MakeTheMostSchedule]? {
+        guard let jsonString = jsonString, !jsonString.isEmpty,
+              let data = jsonString.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data) else {
+            return nil
+        }
+        return decoded
+    }
+    
+    // MARK: - Custom Motivation Cards
+    
+    public func loadMotivationCards() -> [String] {
+        if let saved = defaults.stringArray(forKey: "mtm_custom_motivation_cards"), !saved.isEmpty {
+            return saved
+        }
+        return PresetCatalog.defaultMotivationCards
+    }
+    
+    public func saveMotivationCards(_ cards: [String]) {
+        defaults.set(cards, forKey: "mtm_custom_motivation_cards")
     }
     
     // MARK: - User Account
@@ -60,6 +77,14 @@ public final class AppGroupStorage {
     
     public func clearUserAccount() {
         defaults.removeObject(forKey: AppGroupConstants.keyUserAccount)
+        defaults.set(false, forKey: "mtm_onboarding_completed")
+    }
+    
+    public func wipeAllLocalData() {
+        clearUserAccount()
+        defaults.removeObject(forKey: AppGroupConstants.keySchedules)
+        defaults.removeObject(forKey: AppGroupConstants.keyActiveBypasses)
+        defaults.removeObject(forKey: "mtm_custom_motivation_cards")
     }
     
     // MARK: - 15-Minute Reward Window / Active Bypasses
@@ -69,7 +94,6 @@ public final class AppGroupStorage {
               let map = try? JSONDecoder().decode([String: ActiveBypassReward].self, from: data) else {
             return [:]
         }
-        // Filter out expired bypasses
         return map.filter { !$0.value.isExpired }
     }
     

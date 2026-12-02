@@ -5,29 +5,11 @@ struct MakeTheMostApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var screenTimeManager = ScreenTimeManager.shared
     
-    init() {
-        // Dark navigation bar appearance
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = UIColor(red: 0.04, green: 0.04, blue: 0.06, alpha: 1.0)
-        appearance.titleTextAttributes = [.foregroundColor: UIColor.white]
-        appearance.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
-        UINavigationBar.appearance().standardAppearance = appearance
-        UINavigationBar.appearance().scrollEdgeAppearance = appearance
-        
-        let tabAppearance = UITabBarAppearance()
-        tabAppearance.configureWithOpaqueBackground()
-        tabAppearance.backgroundColor = UIColor(red: 0.07, green: 0.08, blue: 0.12, alpha: 1.0)
-        UITabBar.appearance().standardAppearance = tabAppearance
-        UITabBar.appearance().scrollEdgeAppearance = tabAppearance
-    }
-    
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootContainerView()
                 .environmentObject(appState)
                 .environmentObject(screenTimeManager)
-                .preferredColorScheme(.dark)
                 .onOpenURL { url in
                     appState.handleOpenURL(url)
                 }
@@ -35,51 +17,82 @@ struct MakeTheMostApp: App {
     }
 }
 
-struct ContentView: View {
+struct RootContainerView: View {
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
+    @Environment(\.colorScheme) private var systemColorScheme
+    
+    private var isDarkTheme: Bool {
+        switch appState.themeMode {
+        case "LIGHT": return false
+        case "DARK": return true
+        default: return systemColorScheme == .dark
+        }
+    }
+    
+    private var activePalette: MakeTheMostPalette {
+        isDarkTheme ? .dark : .light
+    }
     
     var body: some View {
-        TabView(selection: $appState.activeTab) {
-            DashboardView()
-                .tabItem {
-                    Label("Focus", systemImage: "timer")
+        ZStack(alignment: .bottom) {
+            Group {
+                switch appState.currentScreen {
+                case .onboarding(let isFromDashboard):
+                    OnboardingFlowView(isFromDashboard: isFromDashboard)
+                    
+                case .dashboard:
+                    DashboardView()
+                    
+                case .ruleBuilder(let scheduleToEdit):
+                    RuleSetupView(
+                        existingSchedule: scheduleToEdit,
+                        availableMotivationCards: appState.motivationCards,
+                        onAddCustomMotivationCard: { card in
+                            appState.addCustomMotivationCard(card)
+                        },
+                        onSaveSchedule: { updatedSchedule in
+                            _ = appState.saveScheduleIfUnlocked(updatedSchedule)
+                            appState.currentScreen = .dashboard
+                        },
+                        onDeleteSchedule: scheduleToEdit != nil ? { id in
+                            if appState.deleteScheduleIfUnlocked(id) {
+                                appState.currentScreen = .dashboard
+                            }
+                        } : nil,
+                        onCancel: {
+                            appState.currentScreen = .dashboard
+                        }
+                    )
+                    
+                case .challenge(let targetId, let targetName, let category, let difficulty):
+                    BreakoutChallengeHostView(
+                        targetId: targetId,
+                        targetName: targetName,
+                        category: category,
+                        difficulty: difficulty
+                    )
                 }
-                .tag(0)
+            }
             
-            ScheduleListView()
-                .tabItem {
-                    Label("Schedules", systemImage: "calendar.badge.clock")
-                }
-                .tag(1)
-            
-            AppSwapSettingsView()
-                .tabItem {
-                    Label("App Swap", systemImage: "arrow.triangle.swap")
-                }
-                .tag(2)
-            
-            ProfileView()
-                .tabItem {
-                    Label("Account", systemImage: "person.crop.circle")
-                }
-                .tag(3)
-        }
-        .accentColor(Theme.electricEmerald)
-        .sheet(isPresented: $appState.isBreakoutSheetPresented) {
-            if let category = appState.activeChallengeToPresent {
-                BreakoutChallengeHostView(
-                    category: category,
-                    difficulty: appState.schedules.first?.challengeDifficulty ?? .easy
-                )
+            if let toast = appState.toastMessage {
+                Text(toast)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(activePalette.textPrimary)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(activePalette.surface)
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule().stroke(activePalette.border, lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.25), radius: 8, x: 0, y: 4)
+                    .padding(.bottom, 20)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .sheet(isPresented: $appState.isRewardCelebrationPresented) {
-            ChallengeSuccessView()
-        }
-        .sheet(isPresented: $appState.showShortcutsGuideSheet) {
-            ShortcutsSetupGuideView()
-        }
+        .environment(\.mtmPalette, activePalette)
+        .preferredColorScheme(isDarkTheme ? .dark : .light)
         .task {
             screenTimeManager.checkAuthorizationStatus()
             screenTimeManager.evaluateAndApplyShields()

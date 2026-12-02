@@ -1,94 +1,61 @@
 import SwiftUI
 
+/// Breakout Confirmation screen matching Android's ChallengeScreen.kt
 public struct ChallengeSuccessView: View {
-    @EnvironmentObject var appState: AppState
-    @EnvironmentObject var screenTimeManager: ScreenTimeManager
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.mtmPalette) private var palette
+    public let targetName: String
+    public let onDone: () -> Void
+    
+    public init(targetName: String = "Blocked App", onDone: @escaping () -> Void = {}) {
+        self.targetName = targetName
+        self.onDone = onDone
+    }
     
     public var body: some View {
-        VStack(spacing: 28) {
+        VStack {
             Spacer()
             
-            // Celebration Icon
-            ZStack {
-                Circle()
-                    .fill(Theme.electricEmerald.opacity(0.15))
-                    .frame(width: 140, height: 140)
+            VStack(spacing: 18) {
+                ZStack {
+                    Circle()
+                        .fill(palette.primary.opacity(0.18))
+                        .frame(width: 72, height: 72)
+                        .overlay(
+                            Circle().stroke(palette.primary, lineWidth: 1.5)
+                        )
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 38))
+                        .foregroundColor(palette.primary)
+                }
                 
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 72))
-                    .foregroundColor(Theme.electricEmerald)
-            }
-            
-            VStack(spacing: 8) {
-                Text("Challenge Conquered!")
-                    .font(.title)
-                    .fontWeight(.bold)
-                    .foregroundColor(Theme.textPrimary)
-                
-                Text("You broke the trance through intentional effort.")
-                    .font(.subheadline)
-                    .foregroundColor(Theme.textSecondary)
+                Text("You Have Broken Out!")
+                    .font(.system(size: 26, weight: .heavy))
+                    .foregroundColor(palette.textPrimary)
                     .multilineTextAlignment(.center)
-            }
-            
-            // 15-Minute Countdown Box
-            VStack(spacing: 8) {
-                Text("15-MINUTE REWARD WINDOW ACTIVE")
-                    .font(.caption)
-                    .fontWeight(.bold)
-                    .foregroundColor(Theme.warmAmber)
-                    .tracking(2)
                 
-                Text(formattedTime(screenTimeManager.rewardWindowRemainingSeconds))
-                    .font(.system(size: 48, weight: .bold, design: .monospaced))
-                    .foregroundColor(Theme.electricEmerald)
-                
-                Text("Shields will automatically snap back when the timer finishes.")
-                    .font(.caption2)
-                    .foregroundColor(Theme.textMuted)
+                Text("Challenge completed! \(targetName) is now unlocked for 15 minutes.")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(palette.primary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16)
+                
+                Text("Reminder: This 15-minute bypass counts toward your monthly lock adherence goal (aiming for ≥75% locked across 30+ scheduled hours).")
+                    .font(.system(size: 13))
+                    .foregroundColor(palette.warning)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                    .frostedCardStyle()
             }
-            .padding(24)
-            .frame(maxWidth: .infinity)
-            .frostedCardStyle()
             
             Spacer()
             
-            // Action Buttons
-            VStack(spacing: 12) {
-                Button(action: openSwapApp) {
-                    HStack {
-                        Image(systemName: "book.fill")
-                        Text("Open Bible App")
-                    }
+            Button(action: onDone) {
+                Text("Done • Continue")
                     .primaryButtonStyle()
-                }
-                
-                Button("Return to Dashboard") {
-                    dismiss()
-                }
-                .font(.subheadline)
-                .foregroundColor(Theme.textSecondary)
             }
-            .padding(.bottom, 24)
         }
-        .padding(.horizontal, 24)
-        .background(Theme.deepObsidian.ignoresSafeArea())
-    }
-    
-    private func formattedTime(_ seconds: Int) -> String {
-        let mins = seconds / 60
-        let secs = seconds % 60
-        return String(format: "%02d:%02d", mins, secs)
-    }
-    
-    private func openSwapApp() {
-        dismiss()
-        let urlString = appState.schedules.first?.swapAppUrl ?? AppGroupConstants.defaultSwapAppUrl
-        if let url = URL(string: urlString) {
-            UIApplication.shared.open(url)
-        }
+        .padding(28)
+        .background(palette.background.ignoresSafeArea())
     }
 }

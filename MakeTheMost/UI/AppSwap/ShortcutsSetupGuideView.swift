@@ -1,47 +1,44 @@
 import SwiftUI
 
 public struct ShortcutsSetupGuideView: View {
+    @Environment(\.mtmPalette) private var palette
     @Environment(\.dismiss) private var dismiss
+    
+    public init() {}
     
     public var body: some View {
         NavigationView {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Zero-Click Instant Redirection")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundColor(Theme.textPrimary)
+                            .font(.system(size: 22, weight: .heavy))
+                            .foregroundColor(palette.textPrimary)
                         
-                        Text("Follow these 3 quick steps in Apple's Shortcuts app to redirect distracting apps immediately without even tapping a button.")
-                            .font(.subheadline)
-                            .foregroundColor(Theme.textSecondary)
+                        Text("Follow these 3 quick steps in Apple's Shortcuts app to redirect distracting apps immediately upon launch.")
+                            .font(.system(size: 14))
+                            .foregroundColor(palette.textSecondary)
+                            .lineSpacing(3)
                     }
                     
-                    // Step 1
                     StepCard(
                         number: "1",
                         title: "Open Shortcuts & Create Personal Automation",
-                        description: "Open the iOS Shortcuts app, tap the 'Automation' tab at the bottom, and tap the '+' or 'Create Personal Automation' button."
+                        description: "Open the iOS Shortcuts app, tap the 'Automation' tab at the bottom, and tap '+' to create a Personal Automation."
                     )
                     
-                    // Step 2
                     StepCard(
                         number: "2",
                         title: "Choose 'App' Trigger",
-                        description: "Scroll down and select 'App'. Choose your distracting apps (e.g., Instagram, TikTok, YouTube). Select 'Is Opened' and check 'Run Immediately' (without asking)."
+                        description: "Select 'App', choose your distracting apps (e.g., Instagram, TikTok, YouTube), select 'Is Opened', and select 'Run Immediately'."
                     )
                     
-                    // Step 3
                     StepCard(
                         number: "3",
                         title: "Add Action: 'Perform MakeTheMost App Swap'",
-                        description: "Search for 'MakeTheMost' in the action search bar and choose 'Perform MakeTheMost App Swap'. Tap Done. Whenever you open those apps during focus hours, MakeTheMost instantly routes you straight to the Bible App!"
+                        description: "Search for 'MakeTheMost' in Actions and select 'Perform MakeTheMost App Swap'. Tap Done."
                     )
                     
-                    Spacer(minLength: 16)
-                    
-                    // Open Shortcuts Button
                     Button(action: openShortcutsApp) {
                         HStack {
                             Image(systemName: "square.stack.3d.up.fill")
@@ -49,18 +46,18 @@ public struct ShortcutsSetupGuideView: View {
                         }
                         .primaryButtonStyle()
                     }
+                    .padding(.top, 8)
                 }
-                .padding(20)
+                .padding(24)
             }
-            .background(Theme.deepObsidian.ignoresSafeArea())
-            .navigationTitle("Power-User Setup")
+            .background(palette.background.ignoresSafeArea())
+            .navigationTitle("Zero-Click App Swap")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .foregroundColor(Theme.electricEmerald)
+                    Button("Done") { dismiss() }
+                        .fontWeight(.bold)
+                        .foregroundColor(palette.primary)
                 }
             }
         }
@@ -73,7 +70,8 @@ public struct ShortcutsSetupGuideView: View {
     }
 }
 
-struct StepCard: View {
+private struct StepCard: View {
+    @Environment(\.mtmPalette) private var palette
     let number: String
     let title: String
     let description: String
@@ -82,21 +80,22 @@ struct StepCard: View {
         HStack(alignment: .top, spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(Theme.electricEmerald)
-                    .frame(width: 32, height: 32)
+                    .fill(palette.primary)
+                    .frame(width: 30, height: 30)
                 Text(number)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(Color(hex: 0x032218))
+                    .font(.system(size: 15, weight: .heavy))
+                    .foregroundColor(palette.buttonOnPrimary)
             }
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.headline)
-                    .foregroundColor(Theme.textPrimary)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(palette.textPrimary)
                 
                 Text(description)
-                    .font(.subheadline)
-                    .foregroundColor(Theme.textSecondary)
+                    .font(.system(size: 13.5))
+                    .foregroundColor(palette.textSecondary)
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

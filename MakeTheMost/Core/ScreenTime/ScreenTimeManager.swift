@@ -75,41 +75,56 @@ public final class ScreenTimeManager: ObservableObject {
         let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: schedules)
         
         if decision.inRewardWindow {
-            // Reward window active: lift shields temporarily
             liftShields()
             return
         }
         
         if decision.shouldShield {
-            applyShields()
+            applyShields(activeSchedule: decision.matchedSchedule)
         } else {
             liftShields()
         }
     }
     
-    public func applyShields() {
+    public func applyShields(activeSchedule: MakeTheMostSchedule? = nil) {
         #if !targetEnvironment(simulator)
-        guard !activitySelection.applicationTokens.isEmpty || !activitySelection.categoryTokens.isEmpty else {
+        guard !activitySelection.applicationTokens.isEmpty ||
+              !activitySelection.categoryTokens.isEmpty ||
+              !activitySelection.webDomainTokens.isEmpty else {
             return
         }
         #endif
         
-        // Update shared shield configuration with dynamic Scripture or motivation
-        let randomPrompt = NkjvScriptureLibrary.randomPrompt(difficulty: .easy)
-        let shieldConfig = SharedShieldConfig(
-            title: "Take a Breath",
-            scriptureText: randomPrompt.text,
-            scriptureReference: randomPrompt.reference,
-            swapAppButtonTitle: "Open Bible App",
-            swapAppUrlScheme: AppGroupConstants.defaultSwapAppUrl,
-            challengeButtonTitle: "Breakout Challenge"
-        )
+        let schedule = activeSchedule ?? AppGroupStorage.shared.loadSchedules().first
+        let shieldConfig: SharedShieldConfig
+        if schedule?.defaultAction == .motivationCard,
+           let card = schedule?.defaultMotivationCards.randomElement() {
+            shieldConfig = SharedShieldConfig(
+                title: "Mindful Pause",
+                scriptureText: card,
+                scriptureReference: schedule?.name ?? "MakeTheMost",
+                swapAppButtonTitle: "Stay Focused",
+                swapAppUrlScheme: schedule?.swapAppUrl ?? AppGroupConstants.defaultSwapAppUrl,
+                challengeButtonTitle: "15-Min Bypass Challenge"
+            )
+        } else {
+            let randomPrompt = NkjvScriptureLibrary.randomPrompt(difficulty: .easy)
+            let swapLabel = schedule?.swapAppLabel ?? "Bible App"
+            shieldConfig = SharedShieldConfig(
+                title: "MakeTheMost",
+                scriptureText: randomPrompt.text,
+                scriptureReference: randomPrompt.reference,
+                swapAppButtonTitle: "Open \(swapLabel)",
+                swapAppUrlScheme: schedule?.swapAppUrl ?? AppGroupConstants.defaultSwapAppUrl,
+                challengeButtonTitle: "15-Min Bypass Challenge"
+            )
+        }
         AppGroupStorage.shared.updateShieldConfig(shieldConfig)
         
         #if !targetEnvironment(simulator)
-        // Apply shield to selected apps and categories
         managedStore.shield.applications = activitySelection.applicationTokens
         managedStore.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(activitySelection.categoryTokens)
+        managedStore.shield.webDomains = activitySelection.webDomainTokens
         #endif
         
         DispatchQueue.main.async {
@@ -148,7 +163,6 @@ public final class ScreenTimeManager: ObservableObject {
                 self.rewardWindowRemainingSeconds = remaining
                 
                 if wasRewarded && remaining <= 0 {
-                    // Reward window just expired: re-evaluate schedules
                     self.evaluateAndApplyShields()
                 }
             }

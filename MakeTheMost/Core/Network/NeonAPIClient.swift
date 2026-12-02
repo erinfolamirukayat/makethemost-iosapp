@@ -16,14 +16,12 @@ public final class NeonAPIClient {
         self.session = URLSession(configuration: configuration)
     }
     
-    // MARK: - Helper: SHA256 hashing matching backend & Android
     public static func sha256(_ input: String) -> String {
         let inputData = Data(input.utf8)
         let hashed = SHA256.hash(data: inputData)
         return hashed.compactMap { String(format: "%02x", $0) }.joined()
     }
     
-    // MARK: - Health Check
     public func checkHealth() async throws -> Bool {
         guard let url = URL(string: "\(baseUrl)/api/health") else { return false }
         let (data, response) = try await session.data(from: url)
@@ -37,7 +35,6 @@ public final class NeonAPIClient {
         return false
     }
     
-    // MARK: - User Authentication: Sign In
     public func login(email: String, password: String) async throws -> UserAccount {
         guard let url = URL(string: "\(baseUrl)/api/users/login") else {
             throw URLError(.badURL)
@@ -93,10 +90,48 @@ public final class NeonAPIClient {
         )
         
         AppGroupStorage.shared.saveUserAccount(account)
+        if let syncedSchedules = AppGroupStorage.shared.decodeSchedulesFromCloudJson(schedulesJson) {
+            AppGroupStorage.shared.saveSchedules(syncedSchedules)
+        }
+        if let cardsStr = motivationCardsJson,
+           let cardsData = cardsStr.data(using: .utf8),
+           let syncedCards = try? JSONDecoder().decode([String].self, from: cardsData),
+           !syncedCards.isEmpty {
+            let merged = Array(Set(PresetCatalog.defaultMotivationCards + syncedCards))
+            AppGroupStorage.shared.saveMotivationCards(merged)
+        }
         return account
     }
     
-    // MARK: - User Registration / Sync Profile
+    public func requestPasswordReset(email: String) async throws -> String {
+        guard let url = URL(string: "\(baseUrl)/api/users/forgot-password") else {
+            throw URLError(.badURL)
+        }
+        
+        let payload: [String: Any] = [
+            "email": email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        ]
+        
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if (200...299).contains(httpResponse.statusCode) {
+                return (json["message"] as? String) ?? "A password reset link has been sent to your email."
+            } else if let err = json["error"] as? String {
+                throw NSError(domain: "MakeTheMostAuth", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: err])
+            }
+        }
+        throw NSError(domain: "MakeTheMostAuth", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: "Failed to send password reset email."])
+    }
+    
     public func syncUser(account: UserAccount) async throws -> Bool {
         guard let url = URL(string: "\(baseUrl)/api/users/sync") else {
             throw URLError(.badURL)
@@ -129,8 +164,7 @@ public final class NeonAPIClient {
         return true
     }
     
-    // MARK: - Sync Schedules & Motivation Cards Cloud Backup
-    public func syncSchedules(account: UserAccount, schedules: [MakeTheMostSchedule]) async throws -> Bool {
+    public func syncSchedules(account: UserAccount, schedules: [MakeTheMostSchedule], motivationCards: [String] = []) async throws -> Bool {
         guard let url = URL(string: "\(baseUrl)/api/users/sync-schedules") else {
             throw URLError(.badURL)
         }
@@ -138,12 +172,14 @@ public final class NeonAPIClient {
         let encoder = JSONEncoder()
         let schedulesData = try encoder.encode(schedules)
         let schedulesJson = String(data: schedulesData, encoding: .utf8) ?? "[]"
+        let cardsData = (try? encoder.encode(motivationCards)) ?? Data("[]".utf8)
+        let cardsJson = String(data: cardsData, encoding: .utf8) ?? "[]"
         
         let payload: [String: Any] = [
             "deviceIdHash": account.id,
             "email": account.email.lowercased(),
             "schedulesJson": schedulesJson,
-            "motivationCardsJson": account.motivationCardsJson ?? "[]"
+            "motivationCardsJson": cardsJson
         ]
         
         var request = URLRequest(url: url)
@@ -158,97 +194,16 @@ public final class NeonAPIClient {
         return true
     }
     
-    // MARK: - Daily Compliance Sync
-    public func syncCompliance(summary: DailyComplianceSummary, account: UserAccount) async throws -> Bool {
-        guard let url = URL(string: "\(baseUrl)/api/compliance/sync") else {
-            throw URLError(.badURL)
-        }
-        
+    public func deleteUserByIdentity(deviceIdHash: String, email: String) async {
+        guard let url = URL(string: "\(baseUrl)/api/users/delete") else { return }
         let payload: [String: Any] = [
-            "deviceIdHash": account.id,
-            "email": account.email.lowercased(),
-            "dateIso": summary.dateIso,
-            "makeTheMostScheduledMinutes": summary.makeTheMostScheduledMinutes,
-            "makeTheMostBypassedMinutes": summary.makeTheMostBypassedMinutes,
-            "brutalFastScheduledMinutes": summary.brutalFastScheduledMinutes,
-            "brutalFastBrokenMinutes": summary.brutalFastBrokenMinutes
+            "deviceIdHash": deviceIdHash,
+            "email": email.lowercased()
         ]
-        
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        
-        let (_, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
-            return false
-        }
-        return true
-    }
-    
-    // MARK: - Send Tester Feedback
-    public func sendFeedback(
-        email: String,
-        name: String,
-        category: String,
-        rating: Int,
-        message: String
-    ) async throws -> (success: Bool, message: String) {
-        guard let url = URL(string: "\(baseUrl)/api/feedback") else {
-            throw URLError(.badURL)
-        }
-        
-        let payload: [String: Any] = [
-            "email": email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            "name": name,
-            "category": category,
-            "rating": rating,
-            "message": message,
-            "deviceInfo": "iOS Device",
-            "appVersion": "1.0.0"
-        ]
-        
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        
-        let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
-            throw NSError(domain: "MakeTheMostFeedback", code: 400, userInfo: [NSLocalizedDescriptionKey: "Failed to send feedback."])
-        }
-        
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let success = json["success"] as? Bool,
-           let msg = json["message"] as? String {
-            return (success, msg)
-        }
-        return (true, "Feedback received!")
-    }
-    
-    // MARK: - Delete Account (Permanent Data Deletion)
-    public func deleteAccount(email: String, password: String) async throws -> Bool {
-        guard let url = URL(string: "\(baseUrl)/api/users/delete-account") else {
-            throw URLError(.badURL)
-        }
-        
-        let payload: [String: Any] = [
-            "email": email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            "password": password,
-            "passwordHash": Self.sha256(password)
-        ]
-        
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        
-        let (_, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
-            return false
-        }
-        
-        AppGroupStorage.shared.clearUserAccount()
-        return true
+        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        _ = try? await session.data(for: request)
     }
 }

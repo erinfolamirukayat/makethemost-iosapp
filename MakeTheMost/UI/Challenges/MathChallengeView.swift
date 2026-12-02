@@ -1,10 +1,10 @@
 import SwiftUI
 
 public struct MathChallengeView: View {
-    @EnvironmentObject var appState: AppState
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.mtmPalette) private var palette
     
     private let problems: [MathProblem]
+    private let onCompleted: () -> Void
     @State private var currentIndex: Int = 0
     @State private var userStreak: Int = 0
     @State private var answerInput: String = ""
@@ -13,68 +13,63 @@ public struct MathChallengeView: View {
     
     private let hapticFeedback = UINotificationFeedbackGenerator()
     
-    public init(difficulty: ChallengeDifficulty) {
+    public init(difficulty: ChallengeDifficulty, onCompleted: @escaping () -> Void = {}) {
         self.problems = ChallengeEngine.generateMathGauntlet(difficulty: difficulty)
+        self.onCompleted = onCompleted
     }
     
     public var body: some View {
-        VStack(spacing: 28) {
-            // Header
+        VStack(spacing: 24) {
             VStack(spacing: 6) {
-                Text("Cognitive Mental Friction")
+                Text("Cognitive Mental Math")
                     .font(.caption)
                     .fontWeight(.bold)
-                    .foregroundColor(Theme.royalIndigo)
+                    .foregroundColor(palette.secondary)
                     .textCase(.uppercase)
-                    .tracking(2)
+                    .tracking(1.5)
                 
-                Text("Solve Mental Math")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .foregroundColor(Theme.textPrimary)
+                Text("Solve \(problems.count) in a Row")
+                    .font(.title3)
+                    .fontWeight(.heavy)
+                    .foregroundColor(palette.textPrimary)
                 
                 Text("One wrong answer resets your streak to 0.")
                     .font(.subheadline)
-                    .foregroundColor(Theme.textMuted)
+                    .foregroundColor(palette.textSecondary)
             }
-            .padding(.top, 16)
+            .padding(.top, 12)
             
-            // Streak Progress
             HStack(spacing: 8) {
                 ForEach(0..<problems.count, id: \.self) { idx in
                     Circle()
-                        .fill(idx < userStreak ? Theme.electricEmerald : Theme.subtleBorder)
-                        .frame(width: 14, height: 14)
+                        .fill(idx < userStreak ? palette.primary : palette.border)
+                        .frame(width: 13, height: 13)
                 }
             }
             
             Spacer()
             
-            // Math Card
             VStack(spacing: 16) {
                 Text(currentProblem.expression)
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
-                    .foregroundColor(Theme.textPrimary)
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .foregroundColor(palette.textPrimary)
                 
-                Text("= ?")
-                    .font(.title3)
-                    .foregroundColor(Theme.textMuted)
-                
-                TextField("Your answer", text: $answerInput)
+                TextField("Answer", text: $answerInput)
                     .focused($isFieldFocused)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
                     .padding(.vertical, 12)
                     .frame(maxWidth: 180)
-                    .background(Theme.elevatedSlate)
+                    .background(palette.surface)
+                    .foregroundColor(palette.textPrimary)
                     .cornerRadius(12)
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
-                            .stroke(Theme.royalIndigo, lineWidth: 1.5)
+                            .stroke(palette.primary, lineWidth: 1.5)
                     )
             }
-            .padding(32)
+            .padding(28)
             .frame(maxWidth: .infinity)
             .frostedCardStyle()
             
@@ -82,27 +77,19 @@ public struct MathChallengeView: View {
                 Text(error)
                     .font(.subheadline)
                     .fontWeight(.semibold)
-                    .foregroundColor(Theme.crimsonPulse)
+                    .foregroundColor(palette.error)
             }
             
             Spacer()
             
-            // Submit Button
             Button(action: submitAnswer) {
                 Text("Submit Answer")
                     .primaryButtonStyle(isEnabled: !answerInput.isEmpty)
             }
             .disabled(answerInput.isEmpty)
-            
-            Button("Cancel Challenge") {
-                dismiss()
-            }
-            .foregroundColor(Theme.crimsonPulse)
-            .font(.subheadline)
-            .padding(.bottom, 24)
         }
-        .padding(.horizontal, 24)
-        .background(Theme.deepObsidian.ignoresSafeArea())
+        .padding(24)
+        .background(palette.background.ignoresSafeArea())
         .onAppear {
             isFieldFocused = true
         }
@@ -116,22 +103,17 @@ public struct MathChallengeView: View {
         guard let entered = Int(answerInput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             return
         }
-        
         if entered == currentProblem.expectedAnswer {
-            // Correct answer
             hapticFeedback.notificationOccurred(.success)
             errorMessage = nil
             answerInput = ""
             userStreak += 1
-            
             if userStreak >= problems.count {
-                // Completed entire streak!
-                appState.completeBreakoutChallenge()
+                onCompleted()
             } else {
                 currentIndex = (currentIndex + 1) % problems.count
             }
         } else {
-            // Wrong answer -> reset streak
             hapticFeedback.notificationOccurred(.error)
             errorMessage = "Incorrect! Streak reset to 0."
             userStreak = 0

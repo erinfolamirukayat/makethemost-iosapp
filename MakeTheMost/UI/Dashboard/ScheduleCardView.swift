@@ -1,136 +1,282 @@
 import SwiftUI
 
-public struct ScheduleCardView: View {
+/// Compact Schedule Row & Details Modal matching Android's DashboardScreen.kt
+public struct CompactScheduleRow: View {
+    @Environment(\.mtmPalette) private var palette
     public let schedule: MakeTheMostSchedule
-    public var onEdit: () -> Void
-    public var onTriggerBreakout: () -> Void
+    public let isLocked: Bool
+    public let onClick: () -> Void
+    public let onEdit: () -> Void
+    public let onDelete: () -> Void
     
-    private var isCurrentlyActive: Bool {
-        ScheduleEvaluator.isScheduleCurrentlyActive(schedule: schedule)
+    private var timeWindowFormatted: String {
+        "\(Theme.formatMinutes(schedule.startTimeMinutes)) – \(Theme.formatMinutes(schedule.endTimeMinutes))"
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Header Row
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(schedule.name)
-                        .font(.headline)
-                        .foregroundColor(Theme.textPrimary)
-                    
-                    Text("\(formattedTime(minutes: schedule.startTimeMinutes)) – \(formattedTime(minutes: schedule.endTimeMinutes))")
-                        .font(.subheadline)
-                        .foregroundColor(Theme.textSecondary)
-                }
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(schedule.name)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(palette.textPrimary)
                 
-                Spacer()
-                
-                // Active Badge
-                if isCurrentlyActive {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(Theme.electricEmerald)
-                            .frame(width: 8, height: 8)
-                        Text("ACTIVE")
-                            .font(.caption2)
-                            .fontWeight(.bold)
-                            .foregroundColor(Theme.electricEmerald)
+                Text("\(timeWindowFormatted) • \(schedule.challengeCategory.displayName)")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundColor(palette.textSecondary)
+                    .lineLimit(1)
+            }
+            
+            Spacer()
+            
+            HStack(spacing: 8) {
+                Button(action: {
+                    if isLocked {
+                        onClick()
+                    } else {
+                        onEdit()
                     }
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: isLocked ? "lock.fill" : "pencil")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(isLocked ? "Locked • View" : "Edit")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(isLocked ? palette.alertWarningText : palette.alertSuccessText)
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Theme.electricEmerald.opacity(0.15))
-                    .cornerRadius(6)
-                }
-            }
-            
-            // Days of Week
-            HStack(spacing: 6) {
-                ForEach(1...7, id: \.self) { day in
-                    let isSelected = schedule.activeDaysOfWeek.contains(day)
-                    Text(dayLetter(day))
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(width: 26, height: 26)
-                        .background(isSelected ? Theme.electricEmerald : Theme.elevatedSlate)
-                        .foregroundColor(isSelected ? Color(hex: 0x032218) : Theme.textMuted)
-                        .cornerRadius(6)
-                }
-            }
-            
-            Divider()
-                .background(Theme.subtleBorder)
-            
-            // Challenge & Swap App Info
-            HStack(spacing: 12) {
-                HStack(spacing: 6) {
-                    Image(systemName: schedule.challengeCategory.sfSymbol)
-                        .foregroundColor(Theme.warmAmber)
-                    Text(schedule.challengeCategory.displayName)
-                        .font(.caption)
-                        .foregroundColor(Theme.textSecondary)
-                }
-                
-                Spacer()
-                
-                Text(schedule.challengeDifficulty.displayName)
-                    .font(.caption2)
-                    .fontWeight(.bold)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Theme.elevatedSlate)
-                    .foregroundColor(Theme.warmAmber)
-                    .cornerRadius(4)
-            }
-            
-            // Action Buttons
-            HStack(spacing: 10) {
-                Button(action: onTriggerBreakout) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "bolt.fill")
-                        Text("Breakout Challenge")
-                    }
-                    .font(.caption)
-                    .fontWeight(.bold)
-                    .foregroundColor(Theme.warmAmber)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(Theme.warmAmber.opacity(0.15))
+                    .padding(.vertical, 5)
+                    .background(isLocked ? palette.alertWarningBg : palette.alertSuccessBg)
                     .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(isLocked ? palette.alertWarningBorder : palette.alertSuccessBorder, lineWidth: 1)
+                    )
                 }
+                .buttonStyle(.plain)
                 
-                Button(action: onEdit) {
-                    Text("Edit")
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Theme.elevatedSlate)
-                        .cornerRadius(8)
+                if !isLocked {
+                    Button(action: onDelete) {
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(palette.alertErrorText)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(palette.alertErrorBg)
+                            .cornerRadius(8)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(palette.alertErrorBorder, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
-        .padding(16)
-        .frostedCardStyle()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(palette.surface)
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(palette.border, lineWidth: 1)
+        )
+        .shadow(color: palette.isDark ? .clear : Color.black.opacity(0.05), radius: 3, x: 0, y: 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onClick()
+        }
+    }
+}
+
+public struct ScheduleDetailsModal: View {
+    @Environment(\.mtmPalette) private var palette
+    @Environment(\.dismiss) private var dismiss
+    public let schedule: MakeTheMostSchedule
+    public let onEditSchedule: () -> Void
+    
+    private var isLocked: Bool {
+        !ScheduleEvaluator.canEditScheduleSettings(schedule: schedule)
     }
     
-    private func formattedTime(minutes: Int) -> String {
-        let hour = minutes / 60
-        let min = minutes % 60
-        let period = hour >= 12 ? "PM" : "AM"
-        let displayHour = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour)
-        return String(format: "%d:%02d %@", displayHour, min, period)
+    private var timeWindowFormatted: String {
+        "\(Theme.formatMinutes(schedule.startTimeMinutes)) – \(Theme.formatMinutes(schedule.endTimeMinutes))"
     }
     
-    private func dayLetter(_ day: Int) -> String {
-        switch day {
-        case 1: return "S"
-        case 2: return "M"
-        case 3: return "T"
-        case 4: return "W"
-        case 5: return "T"
-        case 6: return "F"
-        case 7: return "S"
-        default: return ""
+    public var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    // Header Info
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(schedule.name)
+                                .font(.system(size: 20, weight: .heavy))
+                                .foregroundColor(palette.textPrimary)
+                            Text("\(timeWindowFormatted) • Daily")
+                                .font(.system(size: 13))
+                                .foregroundColor(palette.textSecondary)
+                        }
+                        Spacer()
+                        HStack(spacing: 4) {
+                            Image(systemName: isLocked ? "lock.fill" : "lock.open.fill")
+                                .font(.system(size: 11))
+                            Text(isLocked ? "Active Now" : "Scheduled")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundColor(isLocked ? palette.warning : palette.primary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background((isLocked ? palette.warning : palette.primary).opacity(0.16))
+                        .cornerRadius(8)
+                    }
+                    
+                    // 1. Blocked Apps & Websites
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("BLOCKED APPS & WEBSITES (\(schedule.targetConfigs.count))")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(palette.primary)
+                            .tracking(0.5)
+                        
+                        if schedule.targetConfigs.isEmpty {
+                            Text("No specific apps or websites selected.")
+                                .font(.system(size: 13))
+                                .foregroundColor(palette.textSecondary)
+                        } else {
+                            ForEach(schedule.targetConfigs) { target in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(PresetCatalog.cleanAppLabel(target.displayName))
+                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .foregroundColor(palette.textPrimary)
+                                        Text(target.isUrl ? "Website • \(target.identifier)" : "App")
+                                            .font(.system(size: 11))
+                                            .foregroundColor(palette.textSecondary)
+                                    }
+                                    Spacer()
+                                    Text(target.isUrl ? "Web" : "App")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(target.isUrl ? palette.chipText : palette.alertSuccessText)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(target.isUrl ? palette.chipBorder : palette.alertSuccessBg)
+                                        .cornerRadius(6)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(palette.chipBackground)
+                                .cornerRadius(10)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(palette.chipBorder, lineWidth: 1)
+                                )
+                            }
+                        }
+                    }
+                    
+                    // 2. Redirection Behavior
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("REDIRECTION BEHAVIOR")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(palette.textSecondary)
+                            .tracking(0.5)
+                        
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(schedule.defaultAction.displayName)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(palette.textPrimary)
+                            
+                            if schedule.defaultAction == .directAppSwap {
+                                let labels = (schedule.defaultReplacementLabel ?? "Bible App (YouVersion)")
+                                    .split(separator: "|")
+                                    .map { PresetCatalog.cleanAppLabel(String($0)) }
+                                    .joined(separator: ", ")
+                                Text("Replacement: \(labels)")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(palette.textSecondary)
+                            } else {
+                                Text("Prompts: \(schedule.defaultMotivationCards.joined(separator: ", "))")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(palette.textSecondary)
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(palette.chipBackground)
+                        .cornerRadius(10)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(palette.chipBorder, lineWidth: 1)
+                        )
+                    }
+                    
+                    // 3. Bypass Challenge
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("BYPASS CHALLENGE")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(palette.textSecondary)
+                            .tracking(0.5)
+                        
+                        HStack(spacing: 8) {
+                            Image(systemName: "bolt.fill")
+                                .foregroundColor(palette.warning)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(schedule.challengeCategory.displayName)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(palette.textPrimary)
+                                Text("\(schedule.challengeDifficulty.displayName) (\(schedule.challengeDifficulty.multiplierLabel)) • 15-minute temporary unlock")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(palette.textSecondary)
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(palette.chipBackground)
+                        .cornerRadius(10)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(palette.chipBorder, lineWidth: 1)
+                        )
+                    }
+                    
+                    if isLocked {
+                        Text("🔒 Settings and deletion are locked while this focus window is running (until \(Theme.formatMinutes(schedule.endTimeMinutes))) to protect your adherence.")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(palette.alertWarningText)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(palette.alertWarningBg)
+                            .cornerRadius(10)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(palette.alertWarningBorder, lineWidth: 1)
+                            )
+                    }
+                    
+                    if !isLocked {
+                        Button(action: {
+                            dismiss()
+                            onEditSchedule()
+                        }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "pencil")
+                                Text("Edit Schedule")
+                            }
+                            .primaryButtonStyle()
+                        }
+                        .padding(.top, 6)
+                    }
+                }
+                .padding(22)
+            }
+            .background(palette.background.ignoresSafeArea())
+            .navigationTitle("Schedule Details")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isLocked ? "Done" : "Close") { dismiss() }
+                        .foregroundColor(palette.primary)
+                }
+            }
         }
     }
 }
