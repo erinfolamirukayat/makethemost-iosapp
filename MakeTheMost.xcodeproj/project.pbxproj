@@ -67,43 +67,43 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		AA0200012900000100000001 /* MakeTheMostApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MakeTheMostApp.swift; sourceTree = "<group>"; };
-		AA0200022900000100000002 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
-		AA0200032900000100000003 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
-		AA0200042900000100000004 /* UserAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserAccount.swift; sourceTree = "<group>"; };
-		AA0200052900000100000005 /* AppGroupStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupStorage.swift; sourceTree = "<group>"; };
-		AA0200062900000100000006 /* NeonAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeonAPIClient.swift; sourceTree = "<group>"; };
-		AA0200072900000100000007 /* ScreenTimeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTimeManager.swift; sourceTree = "<group>"; };
-		AA0200082900000100000008 /* SquatMotionDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SquatMotionDetector.swift; sourceTree = "<group>"; };
-		AA0200092900000100000009 /* AppSwapIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSwapIntent.swift; sourceTree = "<group>"; };
-		AA0200102900000100000010 /* ShortcutsProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsProvider.swift; sourceTree = "<group>"; };
-		AA0200112900000100000011 /* ChallengeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChallengeEngine.swift; sourceTree = "<group>"; };
-		AA0200122900000100000012 /* NkjvScriptureLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NkjvScriptureLibrary.swift; sourceTree = "<group>"; };
-		AA0200132900000100000013 /* ProductivityQuoteLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductivityQuoteLibrary.swift; sourceTree = "<group>"; };
-		AA0200142900000100000014 /* ScheduleEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleEvaluator.swift; sourceTree = "<group>"; };
-		AA0200152900000100000015 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
-		AA0200162900000100000016 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
-		AA0200172900000100000017 /* ScheduleCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleCardView.swift; sourceTree = "<group>"; };
-		AA0200182900000100000018 /* RewardWindowBannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewardWindowBannerView.swift; sourceTree = "<group>"; };
-		AA0200192900000100000019 /* ScheduleEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleEditView.swift; sourceTree = "<group>"; };
-		AA0200202900000100000020 /* FamilyActivityPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyActivityPickerView.swift; sourceTree = "<group>"; };
-		AA0200212900000100000021 /* BreakoutChallengeHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakoutChallengeHostView.swift; sourceTree = "<group>"; };
-		AA0200222900000100000022 /* SquatsChallengeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SquatsChallengeView.swift; sourceTree = "<group>"; };
-		AA0200232900000100000023 /* ScriptureTypingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptureTypingView.swift; sourceTree = "<group>"; };
-		AA0200242900000100000024 /* WisdomQuotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WisdomQuotesView.swift; sourceTree = "<group>"; };
-		AA0200252900000100000025 /* MathChallengeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MathChallengeView.swift; sourceTree = "<group>"; };
-		AA0200262900000100000026 /* ChallengeSuccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChallengeSuccessView.swift; sourceTree = "<group>"; };
-		AA0200272900000100000027 /* AppSwapSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSwapSettingsView.swift; sourceTree = "<group>"; };
-		AA0200282900000100000028 /* ShortcutsSetupGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsSetupGuideView.swift; sourceTree = "<group>"; };
-		AA0200292900000100000029 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
-		AA0200302900000100000030 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
-		AA0200312900000100000031 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
+		AA0200012900000100000001 /* MakeTheMostApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MakeTheMostApp.swift; path = App/MakeTheMostApp.swift; sourceTree = "<group>"; };
+		AA0200022900000100000002 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppState.swift; path = App/AppState.swift; sourceTree = "<group>"; };
+		AA0200032900000100000003 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Models.swift; path = Core/Models/Models.swift; sourceTree = "<group>"; };
+		AA0200042900000100000004 /* UserAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UserAccount.swift; path = Core/Models/UserAccount.swift; sourceTree = "<group>"; };
+		AA0200052900000100000005 /* AppGroupStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppGroupStorage.swift; path = Core/Storage/AppGroupStorage.swift; sourceTree = "<group>"; };
+		AA0200062900000100000006 /* NeonAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NeonAPIClient.swift; path = Core/Network/NeonAPIClient.swift; sourceTree = "<group>"; };
+		AA0200072900000100000007 /* ScreenTimeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScreenTimeManager.swift; path = Core/ScreenTime/ScreenTimeManager.swift; sourceTree = "<group>"; };
+		AA0200082900000100000008 /* SquatMotionDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SquatMotionDetector.swift; path = Core/Motion/SquatMotionDetector.swift; sourceTree = "<group>"; };
+		AA0200092900000100000009 /* AppSwapIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppSwapIntent.swift; path = Core/Intents/AppSwapIntent.swift; sourceTree = "<group>"; };
+		AA0200102900000100000010 /* ShortcutsProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShortcutsProvider.swift; path = Core/Intents/ShortcutsProvider.swift; sourceTree = "<group>"; };
+		AA0200112900000100000011 /* ChallengeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChallengeEngine.swift; path = Domain/ChallengeEngine.swift; sourceTree = "<group>"; };
+		AA0200122900000100000012 /* NkjvScriptureLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NkjvScriptureLibrary.swift; path = Domain/NkjvScriptureLibrary.swift; sourceTree = "<group>"; };
+		AA0200132900000100000013 /* ProductivityQuoteLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProductivityQuoteLibrary.swift; path = Domain/ProductivityQuoteLibrary.swift; sourceTree = "<group>"; };
+		AA0200142900000100000014 /* ScheduleEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScheduleEvaluator.swift; path = Domain/ScheduleEvaluator.swift; sourceTree = "<group>"; };
+		AA0200152900000100000015 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Theme.swift; path = UI/Theme/Theme.swift; sourceTree = "<group>"; };
+		AA0200162900000100000016 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DashboardView.swift; path = UI/Dashboard/DashboardView.swift; sourceTree = "<group>"; };
+		AA0200172900000100000017 /* ScheduleCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScheduleCardView.swift; path = UI/Dashboard/ScheduleCardView.swift; sourceTree = "<group>"; };
+		AA0200182900000100000018 /* RewardWindowBannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RewardWindowBannerView.swift; path = UI/Dashboard/RewardWindowBannerView.swift; sourceTree = "<group>"; };
+		AA0200192900000100000019 /* ScheduleEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScheduleEditView.swift; path = UI/Schedules/ScheduleEditView.swift; sourceTree = "<group>"; };
+		AA0200202900000100000020 /* FamilyActivityPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FamilyActivityPickerView.swift; path = UI/Schedules/FamilyActivityPickerView.swift; sourceTree = "<group>"; };
+		AA0200212900000100000021 /* BreakoutChallengeHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BreakoutChallengeHostView.swift; path = UI/Challenges/BreakoutChallengeHostView.swift; sourceTree = "<group>"; };
+		AA0200222900000100000022 /* SquatsChallengeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SquatsChallengeView.swift; path = UI/Challenges/SquatsChallengeView.swift; sourceTree = "<group>"; };
+		AA0200232900000100000023 /* ScriptureTypingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScriptureTypingView.swift; path = UI/Challenges/ScriptureTypingView.swift; sourceTree = "<group>"; };
+		AA0200242900000100000024 /* WisdomQuotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WisdomQuotesView.swift; path = UI/Challenges/WisdomQuotesView.swift; sourceTree = "<group>"; };
+		AA0200252900000100000025 /* MathChallengeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MathChallengeView.swift; path = UI/Challenges/MathChallengeView.swift; sourceTree = "<group>"; };
+		AA0200262900000100000026 /* ChallengeSuccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChallengeSuccessView.swift; path = UI/Challenges/ChallengeSuccessView.swift; sourceTree = "<group>"; };
+		AA0200272900000100000027 /* AppSwapSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppSwapSettingsView.swift; path = UI/AppSwap/AppSwapSettingsView.swift; sourceTree = "<group>"; };
+		AA0200282900000100000028 /* ShortcutsSetupGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShortcutsSetupGuideView.swift; path = UI/AppSwap/ShortcutsSetupGuideView.swift; sourceTree = "<group>"; };
+		AA0200292900000100000029 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AuthView.swift; path = UI/Account/AuthView.swift; sourceTree = "<group>"; };
+		AA0200302900000100000030 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProfileView.swift; path = UI/Account/ProfileView.swift; sourceTree = "<group>"; };
+		AA0200312900000100000031 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OnboardingFlowView.swift; path = UI/Onboarding/OnboardingFlowView.swift; sourceTree = "<group>"; };
 		AA0200322900000100000032 /* AppGroupConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupConstants.swift; sourceTree = "<group>"; };
 		AA0200332900000100000033 /* SharedShieldConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedShieldConfig.swift; sourceTree = "<group>"; };
 
-		AA0200402900000100000040 /* DeviceActivityMonitorExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceActivityMonitorExtension.swift; sourceTree = "<group>"; };
-		AA0200502900000100000050 /* ShieldConfigurationExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldConfigurationExtension.swift; sourceTree = "<group>"; };
-		AA0200602900000100000060 /* ShieldActionExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldActionExtension.swift; sourceTree = "<group>"; };
+		AA0200402900000100000040 /* DeviceActivityMonitorExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DeviceActivityMonitorExtension.swift; path = DeviceActivityMonitorExtension/DeviceActivityMonitorExtension.swift; sourceTree = "<group>"; };
+		AA0200502900000100000050 /* ShieldConfigurationExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShieldConfigurationExtension.swift; path = ShieldConfigurationExtension/ShieldConfigurationExtension.swift; sourceTree = "<group>"; };
+		AA0200602900000100000060 /* ShieldActionExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShieldActionExtension.swift; path = ShieldActionExtension/ShieldActionExtension.swift; sourceTree = "<group>"; };
 
 		AA0200902900000100000090 /* MakeTheMost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MakeTheMost.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0200912900000100000091 /* DeviceActivityMonitorExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DeviceActivityMonitorExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -295,20 +295,20 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1430;
-				LastUpgradeCheck = 1430;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
 				TargetAttributes = {
 					AA0500012900000100000001 = {
-						CreatedOnToolsVersion = 14.3;
+						CreatedOnToolsVersion = 15.0;
 					};
 					AA0500022900000100000002 = {
-						CreatedOnToolsVersion = 14.3;
+						CreatedOnToolsVersion = 15.0;
 					};
 					AA0500032900000100000003 = {
-						CreatedOnToolsVersion = 14.3;
+						CreatedOnToolsVersion = 15.0;
 					};
 					AA0500042900000100000004 = {
-						CreatedOnToolsVersion = 14.3;
+						CreatedOnToolsVersion = 15.0;
 					};
 				};
 			};
@@ -436,7 +436,7 @@
 				);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				ONLY_ACTIVE_ARCH = YES;
+				ONLY_ACTIVE_ARCH = NO;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -470,7 +470,6 @@
 		AA0900032900000100000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = MakeTheMost/Resources/MakeTheMost.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -492,7 +491,6 @@
 		AA0900042900000100000004 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = MakeTheMost/Resources/MakeTheMost.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;

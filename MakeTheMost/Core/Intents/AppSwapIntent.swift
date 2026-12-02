@@ -12,14 +12,7 @@ public struct PerformAppSwapIntent: AppIntent {
     
     public static var openAppWhenRun: Bool = false
     
-    @Parameter(title: "Target App Name", default: "Distracting App")
-    public var targetAppName: String
-    
     public init() {}
-    
-    public init(targetAppName: String) {
-        self.targetAppName = targetAppName
-    }
     
     @MainActor
     public func perform() async throws -> some IntentResult & ProvidesDialog {

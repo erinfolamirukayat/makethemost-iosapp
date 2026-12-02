@@ -26,6 +26,12 @@ public final class ScreenTimeManager: ObservableObject {
     // MARK: - Authorization
     
     public func requestAuthorization() async {
+        #if targetEnvironment(simulator)
+        await MainActor.run {
+            AppGroupConstants.sharedDefaults.set(true, forKey: "mtm_sim_authorized")
+            self.isAuthorized = true
+        }
+        #else
         do {
             try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
             await MainActor.run {
@@ -37,10 +43,15 @@ public final class ScreenTimeManager: ObservableObject {
                 self.isAuthorized = false
             }
         }
+        #endif
     }
     
     public func checkAuthorizationStatus() {
+        #if targetEnvironment(simulator)
+        self.isAuthorized = AppGroupConstants.sharedDefaults.bool(forKey: "mtm_sim_authorized")
+        #else
         self.isAuthorized = (AuthorizationCenter.shared.authorizationStatus == .approved)
+        #endif
     }
     
     // MARK: - Selection Persistence
@@ -77,9 +88,11 @@ public final class ScreenTimeManager: ObservableObject {
     }
     
     public func applyShields() {
+        #if !targetEnvironment(simulator)
         guard !activitySelection.applicationTokens.isEmpty || !activitySelection.categoryTokens.isEmpty else {
             return
         }
+        #endif
         
         // Update shared shield configuration with dynamic Scripture or motivation
         let randomPrompt = NkjvScriptureLibrary.randomPrompt(difficulty: .easy)
@@ -93,9 +106,11 @@ public final class ScreenTimeManager: ObservableObject {
         )
         AppGroupStorage.shared.updateShieldConfig(shieldConfig)
         
+        #if !targetEnvironment(simulator)
         // Apply shield to selected apps and categories
         managedStore.shield.applications = activitySelection.applicationTokens
         managedStore.shield.applicationCategories = ShieldSettings.ActivityCategoryPolicy.specific(activitySelection.categoryTokens)
+        #endif
         
         DispatchQueue.main.async {
             self.isShieldActive = true
@@ -103,9 +118,11 @@ public final class ScreenTimeManager: ObservableObject {
     }
     
     public func liftShields() {
+        #if !targetEnvironment(simulator)
         managedStore.shield.applications = nil
         managedStore.shield.applicationCategories = nil
         managedStore.shield.webDomains = nil
+        #endif
         
         DispatchQueue.main.async {
             self.isShieldActive = false
@@ -126,11 +143,12 @@ public final class ScreenTimeManager: ObservableObject {
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self = self else { return }
+                let wasRewarded = self.rewardWindowRemainingSeconds > 0
                 let remaining = AppGroupStorage.shared.remainingRewardSeconds()
                 self.rewardWindowRemainingSeconds = remaining
                 
-                if remaining <= 0 && !self.isShieldActive {
-                    // Reward window expired: re-evaluate schedules
+                if wasRewarded && remaining <= 0 {
+                    // Reward window just expired: re-evaluate schedules
                     self.evaluateAndApplyShields()
                 }
             }
@@ -139,6 +157,7 @@ public final class ScreenTimeManager: ObservableObject {
     // MARK: - DeviceActivity Monitoring Schedule Registration
     
     public func registerSchedulesWithDeviceActivity(schedules: [MakeTheMostSchedule]) {
+        #if !targetEnvironment(simulator)
         activityCenter.stopMonitoring()
         
         for schedule in schedules where schedule.isEnabled {
@@ -163,5 +182,6 @@ public final class ScreenTimeManager: ObservableObject {
                 print("Failed to register schedule with DeviceActivityCenter: \(error)")
             }
         }
+        #endif
     }
 }

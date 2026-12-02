@@ -1,0 +1,50 @@
+workflows:
+  ios-simulator-build:
+    name: MakeTheMost iOS Simulator (Appetize.io)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      vars:
+        XCODE_PROJECT: "MakeTheMost.xcodeproj"
+        XCODE_SCHEME: "MakeTheMost"
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+    scripts:
+      - name: Print Xcode & SDK Versions
+        script: |
+          xcodebuild -version
+          xcodebuild -showsdks
+      - name: Build Universal App for iOS Simulator
+        script: |
+          xcodebuild build \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -configuration Debug \
+            -derivedDataPath "$CM_BUILD_DIR/DerivedData" \
+            ONLY_ACTIVE_ARCH=NO \
+            ARCHS="x86_64 arm64" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package MakeTheMost.app for Appetize.io
+        script: |
+          APP_PATH=$(find "$CM_BUILD_DIR/DerivedData/Build/Products/Debug-iphonesimulator" -name "MakeTheMost.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: MakeTheMost.app not found!"
+            exit 1
+          fi
+          echo "Found Simulator App at: $APP_PATH"
+          lipo -info "$APP_PATH/MakeTheMost"
+          cd "$(dirname "$APP_PATH")"
+          zip -r -y "$CM_BUILD_DIR/MakeTheMost-Simulator.zip" "MakeTheMost.app"
+          echo "Packaged MakeTheMost-Simulator.zip successfully!"
+    artifacts:
+      - MakeTheMost-Simulator.zip
