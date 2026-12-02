@@ -397,7 +397,7 @@ private struct SignInStageView: View {
                         .font(.system(size: 24, weight: .heavy))
                         .foregroundColor(palette.textPrimary)
                     
-                    Text("Sign in to restore your rules, streaks, and partner settings.")
+                    Text("Sign in to restore your schedules and focus settings.")
                         .font(.system(size: 13))
                         .foregroundColor(palette.textSecondary)
                         .multilineTextAlignment(.center)

@@ -318,7 +318,7 @@ private struct ProfileRowItem: View {
     }
 }
 
-// MARK: - Edit Personal Info (Full Name + Read-Only Locked Email + Partner Email)
+// MARK: - Edit Personal Info (Full Name + Read-Only Locked Email)
 
 private struct EditPersonalInfoModal: View {
     @Environment(\.mtmPalette) private var palette
@@ -326,7 +326,6 @@ private struct EditPersonalInfoModal: View {
     @Environment(\.dismiss) private var dismiss
     
     @State private var editName: String = ""
-    @State private var editPartnerEmail: String = ""
     @State private var errorMsg: String? = nil
     
     var body: some View {
@@ -372,19 +371,6 @@ private struct EditPersonalInfoModal: View {
                             .foregroundColor(palette.textSecondary)
                     }
                     
-                    // 3. Accountability Partner Email (Editable)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Accountability Partner Email (Optional)")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(palette.textSecondary)
-                        TextField("partner@example.com", text: $editPartnerEmail)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .mtmOutlinedField()
-                            .onChange(of: editPartnerEmail) { _ in errorMsg = nil }
-                    }
-                    
                     if let err = errorMsg {
                         Text(err)
                             .font(.system(size: 12, weight: .semibold))
@@ -393,15 +379,12 @@ private struct EditPersonalInfoModal: View {
                     
                     Button(action: {
                         let trimmedName = editName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let trimmedPartner = editPartnerEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                         if trimmedName.isEmpty {
                             errorMsg = "Full name cannot be empty."
-                        } else if !trimmedPartner.isEmpty && !trimmedPartner.contains("@") {
-                            errorMsg = "Please enter a valid partner email address."
                         } else {
                             appState.updateProfile(
                                 fullName: trimmedName,
-                                partnerEmail: trimmedPartner
+                                partnerEmail: appState.userAccount?.partnerEmail ?? ""
                             )
                             dismiss()
                         }
@@ -424,10 +407,9 @@ private struct EditPersonalInfoModal: View {
             }
             .onAppear {
                 editName = appState.userAccount?.fullName ?? ""
-                editPartnerEmail = appState.userAccount?.partnerEmail ?? ""
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium])
     }
 }
 
