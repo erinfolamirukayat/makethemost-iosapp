@@ -35,6 +35,7 @@ public class ShieldActionExtension: ShieldActionDelegate {
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
         let storage = AppGroupStorage.shared
+        storage.recordVerifiedInterceptionDay()
         let config = storage.loadShieldConfig()
         
         switch action {

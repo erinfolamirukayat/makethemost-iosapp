@@ -1,52 +1,85 @@
 import Foundation
 import FamilyControls
 
-/// Manages data persistence in the shared App Group UserDefaults container
+/// Manages strictly on-device persistence in the shared App Group UserDefaults container
 /// so both the main app and Screen Time extensions have immediate synchronized access.
 public final class AppGroupStorage {
     public static let shared = AppGroupStorage()
-    private let defaults = AppGroupConstants.sharedDefaults
-    
-    private init() {}
-    
+    private let defaults: UserDefaults
+
+    private static let keyBannerDismissed = "mtm_troubleshooting_banner_dismissed"
+    private static let keyVerifiedDays = "mtm_verified_interception_days"
+
+    public init(defaults: UserDefaults = AppGroupConstants.sharedDefaults) {
+        self.defaults = defaults
+    }
+
     // MARK: - Onboarding & Theme
-    
+
     public var hasCompletedOnboarding: Bool {
         get { defaults.bool(forKey: "mtm_onboarding_completed") && loadUserAccount() != nil }
         set { defaults.set(newValue, forKey: "mtm_onboarding_completed") }
     }
-    
+
     public var themeMode: String {
         get { defaults.string(forKey: "mtm_app_theme_mode") ?? "SYSTEM" }
         set { defaults.set(newValue, forKey: "mtm_app_theme_mode") }
     }
-    
-    // MARK: - Schedules
-    
-    public func loadSchedules() -> [MakeTheMostSchedule] {
+
+    // MARK: - Strictly Device-Local Schedules (Scoped per Account + Active Extension Mirror)
+
+    private func scheduleKey(for email: String) -> String {
+        let clean = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "mtm_local_schedules_\(clean)"
+    }
+
+    /// Loads local schedules for the active user (or explicit email).
+    /// Also keeps `AppGroupConstants.keySchedules` synchronized for Screen Time extensions while signed in.
+    public func loadSchedules(forEmail email: String? = nil) -> [MakeTheMostSchedule] {
+        let resolvedEmail = (email ?? loadUserAccount()?.email ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        if !resolvedEmail.isEmpty {
+            let scopedKey = scheduleKey(for: resolvedEmail)
+            if let scopedData = defaults.data(forKey: scopedKey),
+               let decoded = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: scopedData) {
+                // Ensure active extension key mirrors signed-in user's schedules
+                if loadUserAccount()?.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == resolvedEmail {
+                    defaults.set(scopedData, forKey: AppGroupConstants.keySchedules)
+                }
+                return decoded
+            }
+            // One-time migration from legacy unscoped key if present
+            if let legacyData = defaults.data(forKey: AppGroupConstants.keySchedules),
+               let legacyDecoded = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: legacyData),
+               !legacyDecoded.isEmpty {
+                defaults.set(legacyData, forKey: scopedKey)
+                return legacyDecoded
+            }
+            return []
+        }
+
         guard let data = defaults.data(forKey: AppGroupConstants.keySchedules) else {
             return []
         }
         return (try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data)) ?? []
     }
-    
-    public func saveSchedules(_ schedules: [MakeTheMostSchedule]) {
-        if let data = try? JSONEncoder().encode(schedules) {
-            defaults.set(data, forKey: AppGroupConstants.keySchedules)
+
+    public func saveSchedules(_ schedules: [MakeTheMostSchedule], forEmail email: String? = nil) {
+        guard let data = try? JSONEncoder().encode(schedules) else { return }
+        let resolvedEmail = (email ?? loadUserAccount()?.email ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        if !resolvedEmail.isEmpty {
+            defaults.set(data, forKey: scheduleKey(for: resolvedEmail))
         }
+        defaults.set(data, forKey: AppGroupConstants.keySchedules)
     }
-    
-    /// Safely deserializes cross-platform schedules JSON so Android package-name schedules never crash iOS.
-    public func decodeSchedulesFromCloudJson(_ jsonString: String?) -> [MakeTheMostSchedule]? {
-        guard let jsonString = jsonString, !jsonString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let data = jsonString.data(using: .utf8) else {
-            return nil
-        }
-        return try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data)
-    }
-    
+
     // MARK: - Daily Compliance Summaries
-    
+
     public func loadDailySummaries() -> [DailyComplianceSummary] {
         guard let data = defaults.data(forKey: "mtm_daily_summaries_json"),
               let list = try? JSONDecoder().decode([DailyComplianceSummary].self, from: data) else {
@@ -54,14 +87,14 @@ public final class AppGroupStorage {
         }
         return list
     }
-    
+
     public func saveDailySummaries(_ summaries: [DailyComplianceSummary]) {
         let trimmed = Array(summaries.suffix(90)) // 90-day auto-prune matching Android
         if let data = try? JSONEncoder().encode(trimmed) {
             defaults.set(data, forKey: "mtm_daily_summaries_json")
         }
     }
-    
+
     public static func todayIsoString() -> String {
         let fmt = DateFormatter()
         fmt.calendar = Calendar(identifier: .gregorian)
@@ -69,7 +102,7 @@ public final class AppGroupStorage {
         fmt.dateFormat = "yyyy-MM-dd"
         return fmt.string(from: Date())
     }
-    
+
     public func updateTodaySummary(_ transform: (inout DailyComplianceSummary) -> Void) -> DailyComplianceSummary {
         let today = Self.todayIsoString()
         var list = loadDailySummaries()
@@ -85,22 +118,22 @@ public final class AppGroupStorage {
             return fresh
         }
     }
-    
+
     // MARK: - Custom Motivation Cards
-    
+
     public func loadMotivationCards() -> [String] {
         if let saved = defaults.stringArray(forKey: "mtm_custom_motivation_cards"), !saved.isEmpty {
             return saved
         }
         return PresetCatalog.defaultMotivationCards
     }
-    
+
     public func saveMotivationCards(_ cards: [String]) {
         defaults.set(cards, forKey: "mtm_custom_motivation_cards")
     }
-    
+
     // MARK: - User Account & Offline Cache
-    
+
     public func loadUserAccount() -> UserAccount? {
         guard let data = defaults.data(forKey: AppGroupConstants.keyUserAccount),
               let account = try? JSONDecoder().decode(UserAccount.self, from: data) else {
@@ -108,15 +141,14 @@ public final class AppGroupStorage {
         }
         return account
     }
-    
+
     public func saveUserAccount(_ account: UserAccount) {
         if let data = try? JSONEncoder().encode(account) {
             defaults.set(data, forKey: AppGroupConstants.keyUserAccount)
-            // Also cache by email for offline sign-in fallback
             defaults.set(data, forKey: "mtm_cached_user_\(account.email.lowercased())")
         }
     }
-    
+
     public func loadCachedAccountForOfflineFallback(email: String) -> UserAccount? {
         let key = "mtm_cached_user_\(email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
         guard let data = defaults.data(forKey: key),
@@ -125,25 +157,76 @@ public final class AppGroupStorage {
         }
         return account
     }
-    
+
+    /// Signs out the active session while keeping the user's device-local schedules safely saved!
+    /// Clears only the active extension schedule mirror & active bypasses so schedules pause while signed out.
     public func clearActiveUserSession() {
+        if let activeEmail = loadUserAccount()?.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           !activeEmail.isEmpty,
+           let activeSchedulesData = defaults.data(forKey: AppGroupConstants.keySchedules) {
+            // Guarantee email-scoped local backup is up to date before pausing active extension mirror
+            if defaults.data(forKey: scheduleKey(for: activeEmail)) == nil {
+                defaults.set(activeSchedulesData, forKey: scheduleKey(for: activeEmail))
+            }
+        }
         defaults.removeObject(forKey: AppGroupConstants.keyUserAccount)
+        defaults.removeObject(forKey: AppGroupConstants.keySchedules)
+        defaults.removeObject(forKey: AppGroupConstants.keyActiveBypasses)
         defaults.set(false, forKey: "mtm_onboarding_completed")
     }
-    
+
     public func wipeAllLocalData(email: String? = nil) {
+        let cleanEmail = (email ?? loadUserAccount()?.email ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
         clearActiveUserSession()
-        if let email = email, !email.isEmpty {
-            defaults.removeObject(forKey: "mtm_cached_user_\(email.lowercased())")
+        if !cleanEmail.isEmpty {
+            defaults.removeObject(forKey: "mtm_cached_user_\(cleanEmail)")
+            defaults.removeObject(forKey: scheduleKey(for: cleanEmail))
         }
         defaults.removeObject(forKey: AppGroupConstants.keySchedules)
         defaults.removeObject(forKey: AppGroupConstants.keyActiveBypasses)
         defaults.removeObject(forKey: "mtm_daily_summaries_json")
         defaults.removeObject(forKey: "mtm_custom_motivation_cards")
+        defaults.removeObject(forKey: Self.keyBannerDismissed)
+        defaults.removeObject(forKey: Self.keyVerifiedDays)
     }
-    
+
+    // MARK: - Troubleshooting Banner & 3-Distinct-Calendar-Days Verification
+
+    public var isTroubleshootingBannerDismissed: Bool {
+        get { defaults.bool(forKey: Self.keyBannerDismissed) }
+        set { defaults.set(newValue, forKey: Self.keyBannerDismissed) }
+    }
+
+    public func dismissTroubleshootingBannerPermanently() {
+        isTroubleshootingBannerDismissed = true
+    }
+
+    public var verifiedInterceptionDays: Set<String> {
+        let arr = defaults.stringArray(forKey: Self.keyVerifiedDays) ?? []
+        return Set(arr)
+    }
+
+    public var verifiedInterceptionDayCount: Int {
+        verifiedInterceptionDays.count
+    }
+
+    /// Records a verified shielding/interception event for `todayIso` (`YYYY-MM-DD`).
+    /// Once verified across 3 distinct calendar days, the Dashboard troubleshooting banner auto-retires permanently.
+    public func recordVerifiedInterceptionDay(todayIso: String = AppGroupStorage.todayIsoString()) {
+        let existing = verifiedInterceptionDays
+        let updated = TroubleshootingHelper.addVerifiedInterceptionDay(existingDays: existing, todayIso: todayIso)
+        if updated.count != existing.count {
+            defaults.set(Array(updated).sorted(), forKey: Self.keyVerifiedDays)
+        }
+        if updated.count >= TroubleshootingHelper.autoCloseVerifiedDaysThreshold {
+            isTroubleshootingBannerDismissed = true
+        }
+    }
+
     // MARK: - Pending Shield Extension Transitions
-    
+
     public var pendingExtensionDestination: String? {
         get { defaults.string(forKey: "mtm_pending_extension_dest") }
         set {
@@ -154,9 +237,9 @@ public final class AppGroupStorage {
             }
         }
     }
-    
+
     // MARK: - 15-Minute Reward Window / Active Bypasses
-    
+
     public func getActiveBypasses() -> [String: ActiveBypassReward] {
         guard let data = defaults.data(forKey: AppGroupConstants.keyActiveBypasses),
               let map = try? JSONDecoder().decode([String: ActiveBypassReward].self, from: data) else {
@@ -164,7 +247,7 @@ public final class AppGroupStorage {
         }
         return map.filter { !$0.value.isExpired }
     }
-    
+
     public func grant15MinuteRewardWindow(targetIdentifier: String = "ALL_APPS") {
         var current = getActiveBypasses()
         let expiresAtMs = Int64(Date().addingTimeInterval(AppGroupConstants.defaultRewardWindowSeconds).timeIntervalSince1970 * 1000)
@@ -176,7 +259,7 @@ public final class AppGroupStorage {
             defaults.set(data, forKey: AppGroupConstants.keyActiveBypasses)
         }
     }
-    
+
     public func isRewardWindowActive(targetIdentifier: String = "ALL_APPS") -> Bool {
         let bypasses = getActiveBypasses()
         if let global = bypasses["ALL_APPS"], !global.isExpired {
@@ -187,7 +270,7 @@ public final class AppGroupStorage {
         }
         return false
     }
-    
+
     public func remainingRewardSeconds(targetIdentifier: String = "ALL_APPS") -> Int {
         let bypasses = getActiveBypasses()
         if let global = bypasses["ALL_APPS"], !global.isExpired {
@@ -198,9 +281,9 @@ public final class AppGroupStorage {
         }
         return 0
     }
-    
+
     // MARK: - Shared Shield Configuration
-    
+
     public func loadShieldConfig() -> SharedShieldConfig {
         guard let data = defaults.data(forKey: "mtm_shared_shield_config"),
               let config = try? JSONDecoder().decode(SharedShieldConfig.self, from: data) else {
@@ -208,21 +291,21 @@ public final class AppGroupStorage {
         }
         return config
     }
-    
+
     public func updateShieldConfig(_ config: SharedShieldConfig) {
         if let data = try? JSONEncoder().encode(config) {
             defaults.set(data, forKey: "mtm_shared_shield_config")
         }
     }
-    
+
     // MARK: - Family Activity Selection Persistence
-    
+
     public func saveFamilyActivitySelection(_ selection: FamilyActivitySelection) {
         if let data = try? JSONEncoder().encode(selection) {
             defaults.set(data, forKey: AppGroupConstants.keyFamilyActivitySelection)
         }
     }
-    
+
     public func loadFamilyActivitySelection() -> FamilyActivitySelection? {
         guard let data = defaults.data(forKey: AppGroupConstants.keyFamilyActivitySelection),
               let selection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) else {

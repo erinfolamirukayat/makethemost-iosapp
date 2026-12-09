@@ -1,6 +1,135 @@
 import Foundation
 
-// MARK: - Enums matching Android V1 & Spec
+// MARK: - Auth & Input Validators (1:1 Parity with Android v1.0.4 MakeTheMostRepository)
+
+public struct AuthValidationError: LocalizedError, Equatable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+public enum AuthValidators {
+    public static let minPasswordLength = 8
+    public static let signOutCoolingSeconds = 5
+
+    /// Splits a stored `fullName` on the first whitespace run into `(firstName, lastName)`.
+    public static func splitFullName(_ fullName: String?) -> (firstName: String, lastName: String) {
+        let cleaned = (fullName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return ("", "") }
+
+        if let spaceRange = cleaned.rangeOfCharacter(from: .whitespacesAndNewlines) {
+            let first = String(cleaned[..<spaceRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let last = String(cleaned[spaceRange.upperBound...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            return (first, last)
+        }
+        return (cleaned, "")
+    }
+
+    /// Validates required First Name and Last Name fields and combines them as `"<First> <Last>"`.
+    public static func validateAndCombineName(firstName: String, lastName: String) -> Result<String, AuthValidationError> {
+        let trimmedFirst = firstName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        let trimmedLast = lastName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+
+        if trimmedFirst.isEmpty {
+            return .failure(AuthValidationError("Please enter your first name."))
+        }
+        if trimmedLast.isEmpty {
+            return .failure(AuthValidationError("Please enter your last name."))
+        }
+        return .success("\(trimmedFirst) \(trimmedLast)")
+    }
+
+    /// Strict structural email validation (`local@domain.tld`):
+    /// - Length `5...254`, no internal whitespace, single `@`
+    /// - Local part `1...64` chars in `[A-Za-z0-9._+\-%']+`, no leading/trailing `.` or `..`
+    /// - Domain part: >= 2 dot-separated labels (`1...63` chars each, `[A-Za-z0-9-]+`, no leading/trailing `-`)
+    /// - Alphabetic TLD of `2...24` ASCII letters (`[A-Za-z]{2,24}`)
+    public static func isValidEmailAddress(_ email: String) -> Bool {
+        let cleaned = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (5...254).contains(cleaned.count) else { return false }
+        if cleaned.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) }) {
+            return false
+        }
+
+        let parts = cleaned.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return false }
+
+        let local = String(parts[0])
+        let domain = String(parts[1])
+
+        guard (1...64).contains(local.count),
+              !local.hasPrefix("."),
+              !local.hasSuffix("."),
+              !local.contains("..") else {
+            return false
+        }
+
+        let allowedLocalPunctuation: Set<Character> = [".", "_", "-", "+", "%", "'"]
+        for ch in local {
+            let isAsciiLetter = (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")
+            let isAsciiDigit = (ch >= "0" && ch <= "9")
+            if !isAsciiLetter && !isAsciiDigit && !allowedLocalPunctuation.contains(ch) {
+                return false
+            }
+        }
+
+        guard domain.contains(".") else { return false }
+        let labels = domain.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard labels.count >= 2 else { return false }
+
+        for label in labels {
+            guard (1...63).contains(label.count),
+                  !label.hasPrefix("-"),
+                  !label.hasSuffix("-") else {
+                return false
+            }
+            for ch in label {
+                let isAsciiLetter = (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")
+                let isAsciiDigit = (ch >= "0" && ch <= "9")
+                if !isAsciiLetter && !isAsciiDigit && ch != "-" {
+                    return false
+                }
+            }
+        }
+
+        guard let tld = labels.last, (2...24).contains(tld.count) else { return false }
+        for ch in tld {
+            let isAsciiLetter = (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")
+            if !isAsciiLetter {
+                return false
+            }
+        }
+
+        return true
+    }
+
+    /// Validates new password strength on Sign Up ONLY (8+ chars, >= 1 letter, >= 1 number).
+    /// Returns `nil` when valid, or a user-facing error message when invalid.
+    /// Intentionally NOT applied on Sign In so legacy accounts continue signing in seamlessly.
+    public static func validateNewPasswordStrength(_ password: String) -> String? {
+        if password.count < minPasswordLength {
+            return "Password must be at least \(minPasswordLength) characters long."
+        }
+        let hasLetter = password.contains(where: { $0.isLetter })
+        let hasDigit = password.contains(where: { $0.isNumber })
+        if !hasLetter || !hasDigit {
+            return "Password must include at least 1 letter and 1 number."
+        }
+        return nil
+    }
+
+    public static func canExecuteSignOutAfterCooling(elapsedCoolingSeconds: Int) -> Bool {
+        elapsedCoolingSeconds >= signOutCoolingSeconds
+    }
+}
+
+// MARK: - Enums matching Android v1.0.4 & Spec
 
 public enum InterceptionAction: String, Codable, CaseIterable {
     case directAppSwap = "DIRECT_APP_SWAP"
@@ -45,9 +174,9 @@ public enum ChallengeCategory: String, Codable, CaseIterable, Identifiable {
     
     public var displayName: String {
         switch self {
-        case .faithScripture: return "Faith / Scripture Typing"
+        case .faithScripture: return "Faith & Scripture Typing"
         case .productivityQuotes: return "Wisdom Quotes"
-        case .cognitiveMath: return "Cognitive Math"
+        case .cognitiveMath: return "Cognitive Mental Math"
         case .physicalSquats: return "Physical Squats"
         }
     }
@@ -59,7 +188,7 @@ public enum ChallengeCategory: String, Codable, CaseIterable, Identifiable {
         case .productivityQuotes:
             return "Type out an inspiring quote on focus, deep work, and discipline with 100% accuracy"
         case .cognitiveMath:
-            return "Solve mental arithmetic problems; one wrong answer resets your streak"
+            return "Solve multi-step mental arithmetic problems to sharpen your focus"
         case .physicalSquats:
             return "Complete verified bodyweight squats tracked by your phone's motion sensor"
         }
@@ -78,17 +207,30 @@ public enum ChallengeCategory: String, Codable, CaseIterable, Identifiable {
 public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
     case easy = "EASY"
     case medium = "MEDIUM"
-    case hard = "HARD"
     case brutal = "BRUTAL"
     
     public var id: String { rawValue }
     
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = ((try? container.decode(String.self)) ?? "EASY").uppercased()
+        switch raw {
+        case "EASY", "STANDARD":
+            self = .easy
+        case "MEDIUM", "CHALLENGING":
+            self = .medium
+        case "HARD", "BRUTAL", "INTENSE", "RELENTLESS":
+            self = .brutal
+        default:
+            self = .easy
+        }
+    }
+    
     public var displayName: String {
         switch self {
-        case .easy: return "Easy"
-        case .medium: return "Medium"
-        case .hard: return "Hard"
-        case .brutal: return "Brutal"
+        case .easy: return "Standard"
+        case .medium: return "Challenging"
+        case .brutal: return "Intense"
         }
     }
     
@@ -96,7 +238,6 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .easy: return "1x Friction"
         case .medium: return "2x Friction"
-        case .hard: return "3x Friction"
         case .brutal: return "4x Friction"
         }
     }
@@ -104,8 +245,7 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
     public var squatCount: Int {
         switch self {
         case .easy: return 15
-        case .medium: return 25
-        case .hard: return 40
+        case .medium: return 30
         case .brutal: return 60
         }
     }
@@ -114,7 +254,6 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .easy: return 3
         case .medium: return 5
-        case .hard: return 6
         case .brutal: return 8
         }
     }
@@ -123,7 +262,6 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .easy: return 90
         case .medium: return 120
-        case .hard: return 150
         case .brutal: return 180
         }
     }
@@ -134,7 +272,7 @@ public enum AppSwapStrategy: String, Codable, CaseIterable {
     case powerUserShortcuts = "POWER_USER_SHORTCUTS"
 }
 
-// MARK: - Target & Schedule Models (Guarded Cross-Platform JSON Deserialization)
+// MARK: - Target & Schedule Models (Strictly Local V1 Persistence)
 
 public struct InterceptionTargetConfig: Identifiable, Codable, Equatable, Hashable {
     public var id: String { identifier }
@@ -270,7 +408,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.defaultAction = InterceptionAction(rawValue: rawAction) ?? .directAppSwap
         let rawPkg = try? c.decodeIfPresent(String.self, forKey: .defaultReplacementPackage)
         self.defaultReplacementPackage = (rawPkg?.isEmpty == true) ? nil : rawPkg
-        let rawLbl = try? c.decodeIfPresent(String.self, forKey: .defaultReplacementLabel)
+        let rawLbl = try? c.decodeIfPresent(String.self, forKey: .replacementAppLabel)
         self.defaultReplacementLabel = (rawLbl?.isEmpty == true) ? nil : rawLbl
         let cards = (try? c.decode([String].self, forKey: .defaultMotivationCards)) ?? []
         self.defaultMotivationCards = cards.isEmpty ? ["Pray"] : cards
@@ -286,8 +424,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.activeDaysOfWeek = (try? c.decode([Int].self, forKey: .activeDaysOfWeek)) ?? [1, 2, 3, 4, 5, 6, 7]
         let rawCat = (try? c.decode(String.self, forKey: .challengeCategory)) ?? ""
         self.challengeCategory = ChallengeCategory(rawValue: rawCat) ?? .faithScripture
-        let rawDiff = (try? c.decode(String.self, forKey: .challengeDifficulty)) ?? ""
-        self.challengeDifficulty = ChallengeDifficulty(rawValue: rawDiff) ?? .easy
+        self.challengeDifficulty = (try? c.decode(ChallengeDifficulty.self, forKey: .challengeDifficulty)) ?? .easy
         self.isEnabled = (try? c.decode(Bool.self, forKey: .isEnabled)) ?? true
         self.selectionTokenData = try? c.decodeIfPresent(Data.self, forKey: .selectionTokenData)
     }
@@ -357,6 +494,45 @@ public struct ActiveBypassReward: Codable, Equatable {
     public var remainingSeconds: Int {
         let diffMs = expiresAtTimestampMs - Int64(Date().timeIntervalSince1970 * 1000)
         return max(0, Int(diffMs / 1000))
+    }
+}
+
+// MARK: - Troubleshooting Banner & 3-Day Verification Evaluator
+
+public enum TroubleshootingHelper {
+    public static let autoCloseVerifiedDaysThreshold = 3
+    public static let dashboardBannerText = "Are your distracting apps not getting blocked as expected? Tap here."
+
+    /// Determines whether the bottom Dashboard troubleshooting banner should appear:
+    /// - Only after >= 1 schedule exists
+    /// - Only when Screen Time core authorization is granted
+    /// - Never again once dismissed manually via `✕`
+    /// - Auto-closes permanently once shielding/interception has been verified across 3 distinct calendar days
+    public static func shouldShowDashboardBanner(
+        hasAtLeastOneSchedule: Bool,
+        isScreenTimeAuthorized: Bool,
+        isBannerDismissedByUser: Bool,
+        verifiedInterceptionDayCount: Int
+    ) -> Bool {
+        guard hasAtLeastOneSchedule else { return false }
+        guard isScreenTimeAuthorized else { return false }
+        if isBannerDismissedByUser { return false }
+        if verifiedInterceptionDayCount >= autoCloseVerifiedDaysThreshold { return false }
+        return true
+    }
+
+    /// Pure set-update helper recording distinct calendar days (`YYYY-MM-DD`) on which shielding/interception ran.
+    public static func addVerifiedInterceptionDay(
+        existingDays: Set<String>,
+        todayIso: String
+    ) -> Set<String> {
+        let trimmed = todayIso.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !existingDays.contains(trimmed) else { return existingDays }
+        let merged = (existingDays.union([trimmed])).sorted()
+        if merged.count > 7 {
+            return Set(merged.suffix(7))
+        }
+        return Set(merged)
     }
 }
 

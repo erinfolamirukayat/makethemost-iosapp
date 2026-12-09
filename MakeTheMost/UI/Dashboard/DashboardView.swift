@@ -1,22 +1,43 @@
 import SwiftUI
 
-/// Clean, Uncluttered Dashboard matching Spec Section 4 & DashboardScreen.kt
+/// Clean, Uncluttered Dashboard matching Android v1.0.4 `DashboardScreen.kt`
 public struct DashboardView: View {
     @Environment(\.mtmPalette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
     
     @State private var showProfileScreen: Bool = false
+    @State private var showTroubleshootingSheet: Bool = false
     @State private var viewingScheduleDetails: MakeTheMostSchedule? = nil
     @State private var currentTime: Date = Date()
+    @State private var isBannerDismissed: Bool = AppGroupStorage.shared.isTroubleshootingBannerDismissed
+    @State private var verifiedDayCount: Int = AppGroupStorage.shared.verifiedInterceptionDayCount
     
     private let minuteTicker = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
     
     public init() {}
     
+    private var shouldShowTroubleshootingBanner: Bool {
+        TroubleshootingHelper.shouldShowDashboardBanner(
+            hasAtLeastOneSchedule: !appState.schedules.isEmpty,
+            isScreenTimeAuthorized: screenTimeManager.isAuthorized,
+            isBannerDismissedByUser: isBannerDismissed,
+            verifiedInterceptionDayCount: verifiedDayCount
+        )
+    }
+    
+    private func refreshBannerState() {
+        isBannerDismissed = AppGroupStorage.shared.isTroubleshootingBannerDismissed
+        verifiedDayCount = AppGroupStorage.shared.verifiedInterceptionDayCount
+    }
+    
     public var body: some View {
         if showProfileScreen {
-            ProfileView(onBack: { showProfileScreen = false })
+            ProfileView(onBack: {
+                refreshBannerState()
+                showProfileScreen = false
+            })
         } else {
             VStack(spacing: 0) {
                 // 1. Top Header Row
@@ -173,10 +194,63 @@ public struct DashboardView: View {
                     .padding(.horizontal, 24)
                     .padding(.vertical, 16)
                 }
+                
+                // 5. Bottom Dismissible Troubleshooting Banner (below Your Schedules)
+                // Only visible after >= 1 schedule exists and core permissions are granted;
+                // permanently dismissed on `✕` and auto-closes after 3 distinct verified interception days.
+                if shouldShowTroubleshootingBanner {
+                    HStack(spacing: 8) {
+                        Button(action: { showTroubleshootingSheet = true }) {
+                            Text("💡 \(TroubleshootingHelper.dashboardBannerText)")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(palette.alertWarningText)
+                                .multilineTextAlignment(.leading)
+                                .lineSpacing(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        
+                        Button(action: {
+                            AppGroupStorage.shared.dismissTroubleshootingBannerPermanently()
+                            isBannerDismissed = true
+                        }) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(palette.alertWarningText)
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss troubleshooting banner")
+                    }
+                    .padding(.leading, 14)
+                    .padding(.trailing, 6)
+                    .padding(.vertical, 8)
+                    .background(palette.alertWarningBg)
+                    .cornerRadius(12)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(palette.alertWarningBorder, lineWidth: 1)
+                    )
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
+                }
             }
             .background(palette.background.ignoresSafeArea())
+            .onAppear {
+                screenTimeManager.checkAuthorizationStatus()
+                refreshBannerState()
+            }
+            .onChange(of: scenePhase) { newPhase in
+                if newPhase == .active {
+                    screenTimeManager.checkAuthorizationStatus()
+                    refreshBannerState()
+                }
+            }
             .onReceive(minuteTicker) { now in
                 currentTime = now
+            }
+            .sheet(isPresented: $showTroubleshootingSheet, onDismiss: refreshBannerState) {
+                TroubleshootingModalView()
             }
             .sheet(item: $viewingScheduleDetails) { schedule in
                 ScheduleDetailsModal(schedule: schedule) {

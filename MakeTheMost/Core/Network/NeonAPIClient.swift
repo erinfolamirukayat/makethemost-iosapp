@@ -1,8 +1,9 @@
 import Foundation
 import CryptoKit
 
-/// Strict 1:1 Backend Networking Client matching Android's NeonCloudSyncClient.kt & server.mjs
+/// Strict 1:1 Backend Networking Client matching Android v1.0.4 NeonCloudSyncClient.kt & server.mjs
 /// Live endpoint: https://makethemost-backend.vercel.app
+/// Note: In V1, focus schedules are strictly device-local (no /api/users/sync-schedules upload or cloud schedule restore).
 public final class NeonAPIClient {
     public static let shared = NeonAPIClient()
     
@@ -68,6 +69,7 @@ public final class NeonAPIClient {
         
         if (200...299).contains(httpResponse.statusCode) {
             AppGroupStorage.shared.saveUserAccount(account)
+            AppGroupStorage.shared.saveSchedules([], forEmail: cleanEmail)
             return account
         } else {
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -112,6 +114,7 @@ public final class NeonAPIClient {
     
     // MARK: - 4. Sign In (POST /api/users/login)
     /// Sends strictly {"email": cleanEmail, "passwordHash": passwordHash}.
+    /// Ignores any cloud `schedulesJson` so every device manages its own strictly local schedules.
     /// Unified error on 401/404. Local account fallback ONLY on network connection failure.
     public func login(email: String, password: String) async throws -> UserAccount {
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -181,7 +184,6 @@ public final class NeonAPIClient {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let trialStartsAtMs = (userDict["trialStartsAtMs"] as? NSNumber)?.int64Value ?? nowMs
         let createdAtMs = (userDict["createdAtMs"] as? NSNumber)?.int64Value ?? nowMs
-        let schedulesJson = (userDict["schedulesJson"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         let motivationCardsJson = (userDict["motivationCardsJson"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         
         var parsedCompliance: [DailyComplianceSummary] = []
@@ -201,6 +203,7 @@ public final class NeonAPIClient {
             }
         }
         
+        // Strictly ignore any server `schedulesJson` in V1 so schedules remain 100% device-local
         let account = UserAccount(
             id: deviceIdHash,
             fullName: fullName,
@@ -209,7 +212,7 @@ public final class NeonAPIClient {
             passwordHash: passwordHash,
             trialStartsAtMs: trialStartsAtMs,
             createdAtMs: createdAtMs,
-            schedulesJson: schedulesJson,
+            schedulesJson: nil,
             motivationCardsJson: motivationCardsJson,
             complianceLogs: parsedCompliance
         )
@@ -217,14 +220,6 @@ public final class NeonAPIClient {
         AppGroupStorage.shared.saveUserAccount(account)
         if !parsedCompliance.isEmpty {
             AppGroupStorage.shared.saveDailySummaries(parsedCompliance)
-        }
-        
-        // Guard JSON deserialization cleanly and ONLY restore cloud schedules when local schedules are empty
-        let currentLocalSchedules = AppGroupStorage.shared.loadSchedules()
-        if currentLocalSchedules.isEmpty,
-           let restoredSchedules = AppGroupStorage.shared.decodeSchedulesFromCloudJson(schedulesJson),
-           !restoredSchedules.isEmpty {
-            AppGroupStorage.shared.saveSchedules(restoredSchedules)
         }
         
         if let cardsStr = motivationCardsJson,
@@ -316,35 +311,6 @@ public final class NeonAPIClient {
         request.httpMethod = "POST"
         request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-        guard let (_, response) = try? await session.data(for: request),
-              let httpResponse = response as? HTTPURLResponse else {
-            return false
-        }
-        return (200...299).contains(httpResponse.statusCode)
-    }
-    
-    // MARK: - 8. Schedule Backup (POST /api/users/sync-schedules)
-    @discardableResult
-    public func syncSchedules(account: UserAccount, schedules: [MakeTheMostSchedule], motivationCards: [String] = []) async -> Bool {
-        guard let url = URL(string: "\(baseUrl)/api/users/sync-schedules") else { return false }
-        
-        let encoder = JSONEncoder()
-        let schedulesJson = (try? encoder.encode(schedules)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        let cardsJson = (try? encoder.encode(motivationCards)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        let cleanEmail = account.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        
-        let payload: [String: Any] = [
-            "deviceIdHash": account.id,
-            "email": cleanEmail,
-            "schedulesJson": schedulesJson,
-            "motivationCardsJson": cardsJson
-        ]
-        
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-        
         guard let (_, response) = try? await session.data(for: request),
               let httpResponse = response as? HTTPURLResponse else {
             return false

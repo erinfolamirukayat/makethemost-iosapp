@@ -64,7 +64,20 @@
 		AA0100632900000100000063 /* AppGroupStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200052900000100000005 /* AppGroupStorage.swift */; };
 		AA0100642900000100000064 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200032900000100000003 /* Models.swift */; };
 		AA0100652900000100000065 /* UserAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200042900000100000004 /* UserAccount.swift */; };
+
+		/* Unit Tests */
+		AA0100702900000100000070 /* MakeTheMostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200702900000100000070 /* MakeTheMostTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AA0B00012900000100000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0800012900000100000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0500012900000100000001;
+			remoteInfo = MakeTheMost;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		AA0200012900000100000001 /* MakeTheMostApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MakeTheMostApp.swift; path = App/MakeTheMostApp.swift; sourceTree = "<group>"; };
@@ -105,10 +118,13 @@
 		AA0200502900000100000050 /* ShieldConfigurationExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShieldConfigurationExtension.swift; path = ShieldConfigurationExtension/ShieldConfigurationExtension.swift; sourceTree = "<group>"; };
 		AA0200602900000100000060 /* ShieldActionExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShieldActionExtension.swift; path = ShieldActionExtension/ShieldActionExtension.swift; sourceTree = "<group>"; };
 
+		AA0200702900000100000070 /* MakeTheMostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MakeTheMostTests.swift; sourceTree = "<group>"; };
+
 		AA0200902900000100000090 /* MakeTheMost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MakeTheMost.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0200912900000100000091 /* DeviceActivityMonitorExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DeviceActivityMonitorExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0200922900000100000092 /* ShieldConfigurationExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShieldConfigurationExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0200932900000100000093 /* ShieldActionExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShieldActionExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0200942900000100000094 /* MakeTheMostTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MakeTheMostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -140,6 +156,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0300052900000100000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -149,6 +172,7 @@
 				AA0400022900000100000002 /* MakeTheMost */,
 				AA0400032900000100000003 /* Extensions */,
 				AA0400042900000100000004 /* Shared */,
+				AA0400062900000100000006 /* MakeTheMostTests */,
 				AA0400052900000100000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -217,8 +241,17 @@
 				AA0200912900000100000091 /* DeviceActivityMonitorExtension.appex */,
 				AA0200922900000100000092 /* ShieldConfigurationExtension.appex */,
 				AA0200932900000100000093 /* ShieldActionExtension.appex */,
+				AA0200942900000100000094 /* MakeTheMostTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		AA0400062900000100000006 /* MakeTheMostTests */ = {
+			isa = PBXGroup;
+			children = (
+				AA0200702900000100000070 /* MakeTheMostTests.swift */,
+			);
+			path = MakeTheMostTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -288,6 +321,23 @@
 			productReference = AA0200932900000100000093 /* ShieldActionExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		AA0500052900000100000005 /* MakeTheMostTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0600052900000100000005 /* Build configuration list for PBXNativeTarget "MakeTheMostTests" */;
+			buildPhases = (
+				AA0700052900000100000005 /* Sources */,
+				AA0300052900000100000005 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA0A00012900000100000001 /* PBXTargetDependency */,
+			);
+			name = MakeTheMostTests;
+			productName = MakeTheMostTests;
+			productReference = AA0200942900000100000094 /* MakeTheMostTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -310,6 +360,10 @@
 					AA0500042900000100000004 = {
 						CreatedOnToolsVersion = 15.0;
 					};
+					AA0500052900000100000005 = {
+						CreatedOnToolsVersion = 15.0;
+						TestTargetID = AA0500012900000100000001;
+					};
 				};
 			};
 			buildConfigurationList = AA0600002900000100000000 /* Build configuration list for PBXProject "MakeTheMost" */;
@@ -329,6 +383,7 @@
 				AA0500022900000100000002 /* DeviceActivityMonitorExtension */,
 				AA0500032900000100000003 /* ShieldConfigurationExtension */,
 				AA0500042900000100000004 /* ShieldActionExtension */,
+				AA0500052900000100000005 /* MakeTheMostTests */,
 			);
 		};
 /* End PBXProject section */
@@ -413,7 +468,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0700052900000100000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0100702900000100000070 /* MakeTheMostTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AA0A00012900000100000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0500012900000100000001 /* MakeTheMost */;
+			targetProxy = AA0B00012900000100000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		AA0900012900000100000001 /* Debug */ = {
@@ -635,6 +706,42 @@
 			};
 			name = Release;
 		};
+		AA0900112900000100000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.appTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MakeTheMost.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MakeTheMost";
+			};
+			name = Debug;
+		};
+		AA0900122900000100000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.appTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MakeTheMost.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MakeTheMost";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -679,6 +786,15 @@
 			buildConfigurations = (
 				AA0900092900000100000009 /* Debug */,
 				AA0900102900000100000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0600052900000100000005 /* Build configuration list for PBXNativeTarget "MakeTheMostTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0900112900000100000011 /* Debug */,
+				AA0900122900000100000012 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

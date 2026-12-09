@@ -1,6 +1,7 @@
 import SwiftUI
+import UIKit
 
-/// Dedicated Profile & Settings Screen matching Spec Section 5 & ProfileScreen.kt
+/// Dedicated Profile & Settings Screen matching Android v1.0.4 ProfileScreen.kt
 public struct ProfileView: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
@@ -9,10 +10,10 @@ public struct ProfileView: View {
     public let onBack: () -> Void
     
     @State private var showEditProfileSheet: Bool = false
+    @State private var showTroubleshootingSheet: Bool = false
     @State private var showAppearanceSheet: Bool = false
     @State private var showPrivacyPolicySheet: Bool = false
     @State private var showSignOutPauseModal: Bool = false
-    @State private var showSignOutPasswordModal: Bool = false
     @State private var showDeletePauseModal: Bool = false
     @State private var showFinalDeleteAlert: Bool = false
     
@@ -135,7 +136,7 @@ public struct ProfileView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 8)
                     
-                    // Section: Account
+                    // Section: Account (Split Permissions & Troubleshooting)
                     Text("Account")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(palette.textPrimary)
@@ -152,11 +153,19 @@ public struct ProfileView: View {
                     )
                     
                     ProfileRowItem(
-                        iconName: "gearshape.fill",
+                        iconName: "shield.lefthalf.filled",
                         iconColor: palette.textPrimary,
-                        title: "Permissions & Diagnostics",
+                        title: "Permissions",
                         subtitle: screenTimeManager.isAuthorized ? "Screen Time protection active" : "Setup & permissions needed",
                         onClick: { appState.currentScreen = .onboarding(isFromDashboard: true) }
+                    )
+                    
+                    ProfileRowItem(
+                        iconName: "gearshape.fill",
+                        iconColor: palette.textPrimary,
+                        title: "Troubleshooting",
+                        subtitle: "Diagnose apps not blocking as expected",
+                        onClick: { showTroubleshootingSheet = true }
                     )
                     
                     // Section: Preferences
@@ -223,6 +232,9 @@ public struct ProfileView: View {
         .sheet(isPresented: $showEditProfileSheet) {
             EditPersonalInfoModal()
         }
+        .sheet(isPresented: $showTroubleshootingSheet) {
+            TroubleshootingModalView()
+        }
         .sheet(isPresented: $showAppearanceSheet) {
             AppearancePickerModal()
         }
@@ -232,13 +244,8 @@ public struct ProfileView: View {
         .sheet(isPresented: $showSignOutPauseModal) {
             MindfulSignOutPauseModal {
                 showSignOutPauseModal = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    showSignOutPasswordModal = true
-                }
+                appState.signOut()
             }
-        }
-        .sheet(isPresented: $showSignOutPasswordModal) {
-            VerifySignOutPasswordModal()
         }
         .sheet(isPresented: $showDeletePauseModal) {
             MindfulDeletePauseModal(
@@ -261,10 +268,10 @@ public struct ProfileView: View {
             )
         }
         .alert("Final Confirmation: Delete All Data?", isPresented: $showFinalDeleteAlert) {
-            Button("Delete Permanently", role: .destructive) {
+            Button("Permanently Delete All Data", role: .destructive) {
                 appState.deleteAccountAndWipeData()
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel & Keep Account", role: .cancel) {}
         } message: {
             Text("This action is permanent and cannot be undone. Your MakeTheMost account, schedules, and monthly history will be erased from this device and Neon cloud.")
         }
@@ -318,33 +325,47 @@ private struct ProfileRowItem: View {
     }
 }
 
-// MARK: - Edit Personal Info (Full Name + Read-Only Locked Email)
+// MARK: - Edit Personal Info (Side-by-Side First/Last Name + Read-Only Locked Email)
 
 private struct EditPersonalInfoModal: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
     
-    @State private var editName: String = ""
+    @State private var editFirstName: String = ""
+    @State private var editLastName: String = ""
     @State private var errorMsg: String? = nil
     
     var body: some View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // 1. Full Name (Editable)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Full Name")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(palette.textSecondary)
-                        TextField("Full Name", text: $editName)
-                            .mtmOutlinedField()
-                            .onChange(of: editName) { _ in errorMsg = nil }
+                    // 1. Side-by-side First Name & Last Name (Both Required)
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("First Name")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(palette.textSecondary)
+                            TextField("First Name", text: $editFirstName)
+                                .textInputAutocapitalization(.words)
+                                .mtmOutlinedField()
+                                .onChange(of: editFirstName) { _ in errorMsg = nil }
+                        }
+                        
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Last Name")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(palette.textSecondary)
+                            TextField("Last Name", text: $editLastName)
+                                .textInputAutocapitalization(.words)
+                                .mtmOutlinedField()
+                                .onChange(of: editLastName) { _ in errorMsg = nil }
+                        }
                     }
                     
                     // 2. Account Email (STRICTLY READ-ONLY / DISABLED with Lock Icon)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Account Email (Locked)")
+                        Text("Email Address (Locked)")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(palette.textSecondary)
                         
@@ -366,7 +387,7 @@ private struct EditPersonalInfoModal: View {
                                 .stroke(palette.border, lineWidth: 1.5)
                         )
                         
-                        Text("Your email address is permanently linked to your account and cannot be modified.")
+                        Text("Your email address is permanently linked to your account and schedules.")
                             .font(.system(size: 11))
                             .foregroundColor(palette.textSecondary)
                     }
@@ -378,12 +399,12 @@ private struct EditPersonalInfoModal: View {
                     }
                     
                     Button(action: {
-                        let trimmedName = editName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if trimmedName.isEmpty {
-                            errorMsg = "Full name cannot be empty."
-                        } else {
+                        switch AuthValidators.validateAndCombineName(firstName: editFirstName, lastName: editLastName) {
+                        case .failure(let err):
+                            errorMsg = err.message
+                        case .success(let combinedFullName):
                             appState.updateProfile(
-                                fullName: trimmedName,
+                                fullName: combinedFullName,
                                 partnerEmail: appState.userAccount?.partnerEmail ?? ""
                             )
                             dismiss()
@@ -406,10 +427,152 @@ private struct EditPersonalInfoModal: View {
                 }
             }
             .onAppear {
-                editName = appState.userAccount?.fullName ?? ""
+                let split = AuthValidators.splitFullName(appState.userAccount?.fullName)
+                editFirstName = split.firstName
+                editLastName = split.lastName
             }
         }
         .presentationDetents([.medium])
+    }
+}
+
+// MARK: - Troubleshooting Modal (Shared by Profile -> Troubleshooting & Bottom Dashboard Banner)
+
+public struct TroubleshootingModalView: View {
+    @Environment(\.mtmPalette) private var palette
+    @EnvironmentObject var screenTimeManager: ScreenTimeManager
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    
+    public init() {}
+    
+    private let troubleshootingSteps: [String] = [
+        "1. Open iOS Settings → Screen Time → verify Screen Time is turned ON and MakeTheMost is toggled ON under Apps With Screen Time Access.",
+        "2. In Settings → General → Background App Refresh, keep Background App Refresh ON for MakeTheMost so focus windows and 15-minute relocks trigger on time.",
+        "3. Open your MakeTheMost schedule (Step 1 & Step 2) and confirm your distracting apps or website domains are checked inside Apple's Screen Time picker."
+    ]
+    
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // Header row with iOS badge + top-right ✕ close button
+            HStack {
+                Text("📱 iPhone / iOS")
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundColor(palette.alertWarningText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(palette.alertWarningBg)
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule().stroke(palette.alertWarningBorder, lineWidth: 1)
+                    )
+                
+                Spacer()
+                
+                Button(action: { dismiss() }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(palette.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .background(palette.surface)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close troubleshooting guide")
+            }
+            
+            Text("Screen Time & Blocking Guide")
+                .font(.system(size: 19, weight: .heavy))
+                .foregroundColor(palette.textPrimary)
+            
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("If MakeTheMost isn't blocking apps as expected, check these quick settings on your iPhone:")
+                        .font(.system(size: 13))
+                        .foregroundColor(palette.textSecondary)
+                        .lineSpacing(2)
+                    
+                    // Plain-English iOS steps box
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("💡 What to check in iOS Settings:")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(palette.alertWarningText)
+                        
+                        ForEach(troubleshootingSteps, id: \.self) { step in
+                            Text(step)
+                                .font(.system(size: 12.5))
+                                .foregroundColor(palette.textPrimary)
+                                .lineSpacing(3)
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.alertWarningBg)
+                    .cornerRadius(12)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(palette.alertWarningBorder, lineWidth: 1)
+                    )
+                    
+                    // Read-only Screen Time Authorization Status Indicator (No duplicate tap-to-set button)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Screen Time Authorization")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(palette.textPrimary)
+                            Text("Auto-checked by iOS")
+                                .font(.system(size: 11))
+                                .foregroundColor(palette.textSecondary)
+                        }
+                        
+                        Spacer()
+                        
+                        Text(screenTimeManager.isAuthorized ? "✓ Verified" : "Not Set")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(screenTimeManager.isAuthorized ? palette.alertSuccessText : palette.alertWarningText)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(screenTimeManager.isAuthorized ? palette.alertSuccessBg : palette.alertWarningBg)
+                            .cornerRadius(8)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(screenTimeManager.isAuthorized ? palette.alertSuccessBorder : palette.alertWarningBorder, lineWidth: 1)
+                            )
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(palette.card)
+                    .cornerRadius(12)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(screenTimeManager.isAuthorized ? palette.primary : palette.border, lineWidth: 1)
+                    )
+                    
+                    // Single Settings Action Button
+                    Button(action: openIosSettings) {
+                        Text("Open iOS Settings ↗")
+                            .primaryButtonStyle()
+                    }
+                }
+            }
+        }
+        .padding(24)
+        .background(palette.background.ignoresSafeArea())
+        .onAppear {
+            screenTimeManager.checkAuthorizationStatus()
+        }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase == .active {
+                screenTimeManager.checkAuthorizationStatus()
+            }
+        }
+        .presentationDetents([.height(470), .large])
+    }
+    
+    private func openIosSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString), UIApplication.shared.canOpenURL(url) {
+            UIApplication.shared.open(url)
+        }
     }
 }
 
@@ -484,17 +647,17 @@ private struct PrivacyPolicyModal: View {
                         .foregroundColor(palette.textPrimary)
                     
                     Text("1. 100% On-Device Screen Time Privacy\nMakeTheMost uses Apple's FamilyControls, ManagedSettings, and DeviceActivity APIs locally on your iPhone to shield distracting apps and websites during focus windows. App tokens are opaque and never leave your device. MakeTheMost never reads keystrokes, messages, or personal browsing history.")
-                        .font(.system(size: 14))
+                        .font(.system(size: 13.5))
                         .foregroundColor(palette.textSecondary)
                         .lineSpacing(3)
                     
-                    Text("2. Minimal Cloud Sync\nOnly your account profile, schedule configurations, and compact daily focus adherence summaries sync to Neon Postgres so you can restore your commitments across devices.")
-                        .font(.system(size: 14))
+                    Text("2. Data Collection & Cloud Sync\n• Account: Your email and name are securely stored for authentication and focus progress.\n• Schedules: Your configured focus schedules stay strictly local on your device.\n• Zero Trackers: We do not sell your personal data, and we do not use third-party advertising tracking SDKs.")
+                        .font(.system(size: 13.5))
                         .foregroundColor(palette.textSecondary)
                         .lineSpacing(3)
                     
-                    Text("3. Account Deletion & Contact\nYou can permanently erase your account and cloud records anytime via Profile -> Delete Account & Data, or contact us at info@celebron.co.")
-                        .font(.system(size: 14))
+                    Text("3. Account Deletion & Contact\nYou can permanently erase your account and cloud records anytime via Profile → Delete Account & Data, or contact us at info@celebron.co.")
+                        .font(.system(size: 13.5))
                         .foregroundColor(palette.textSecondary)
                         .lineSpacing(3)
                 }
@@ -505,7 +668,7 @@ private struct PrivacyPolicyModal: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Close") { dismiss() }
                         .foregroundColor(palette.primary)
                 }
             }
@@ -513,15 +676,15 @@ private struct PrivacyPolicyModal: View {
     }
 }
 
-// MARK: - Two-Step Mindful Sign-Out (Mandatory 15s Cooling Pause + Local/Cloud Password Verification)
+// MARK: - Lighter 5-Second Password-Free Mindful Sign-Out
 
 private struct MindfulSignOutPauseModal: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    let onProceedToPassword: () -> Void
+    let onConfirmSignOut: () -> Void
     
-    @State private var secondsRemaining: Int = 15
+    @State private var secondsRemaining: Int = AuthValidators.signOutCoolingSeconds
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     
     private var focusSummaryText: String {
@@ -532,8 +695,10 @@ private struct MindfulSignOutPauseModal: View {
             let m = mins % 60
             let timeStr = m == 0 ? "\(h) hours" : "\(h)h \(m)m"
             return "You have protected \(timeStr) of focused time this month (\(pct)% adherence)!"
+        } else if mins > 0 {
+            return "You have protected \(mins) minutes of focused time this month (\(pct)% adherence)!"
         } else {
-            return "You have maintained \(pct)% focus adherence this month!"
+            return "You have protected 0 hours of focused time this month (\(pct)% adherence)!"
         }
     }
     
@@ -569,7 +734,7 @@ private struct MindfulSignOutPauseModal: View {
                     .stroke(palette.alertSuccessBorder, lineWidth: 1)
             )
             
-            Text("Signing out pauses your focus schedules on this device until you sign back in. Take a breath—your schedules and progress stay safely saved to your account.")
+            Text("Signing out pauses your focus schedules on this device until you sign back in. Take a breath—your schedules stay safely saved on this device.")
                 .font(.system(size: 12.5))
                 .foregroundColor(palette.textSecondary)
                 .lineSpacing(3)
@@ -586,8 +751,8 @@ private struct MindfulSignOutPauseModal: View {
                         .font(.system(size: 11.5))
                         .foregroundColor(palette.textSecondary.opacity(0.7))
                 } else {
-                    Button("I still want to sign out (requires password)") {
-                        onProceedToPassword()
+                    Button("I still want to sign out") {
+                        onConfirmSignOut()
                     }
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(palette.warning)
@@ -603,98 +768,7 @@ private struct MindfulSignOutPauseModal: View {
         .onReceive(timer) { _ in
             if secondsRemaining > 0 { secondsRemaining -= 1 }
         }
-        .presentationDetents([.height(370)])
-    }
-}
-
-private struct VerifySignOutPasswordModal: View {
-    @Environment(\.mtmPalette) private var palette
-    @EnvironmentObject var appState: AppState
-    @Environment(\.dismiss) private var dismiss
-    
-    @State private var passwordInput: String = ""
-    @State private var showPassword: Bool = false
-    @State private var isVerifying: Bool = false
-    @State private var errorMsg: String? = nil
-    
-    var body: some View {
-        NavigationView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Enter your MakeTheMost password\(appState.userAccount?.email.isEmpty == false ? " for \(appState.userAccount!.email)" : "") to confirm signing out on this device.")
-                    .font(.system(size: 13))
-                    .foregroundColor(palette.textSecondary)
-                
-                PasswordInputField(
-                    placeholder: "Account Password",
-                    text: $passwordInput,
-                    isVisible: $showPassword
-                )
-                .onChange(of: passwordInput) { _ in errorMsg = nil }
-                
-                if let err = errorMsg {
-                    Text(err)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(palette.error)
-                }
-                
-                Button(action: verifyAndSignOut) {
-                    if isVerifying {
-                        ProgressView()
-                            .tint(Color(hex: 0x1E1400))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(palette.warning)
-                            .cornerRadius(14)
-                    } else {
-                        Text("Confirm Sign Out")
-                            .font(.system(size: 15, weight: .heavy))
-                            .foregroundColor(Color(hex: 0x1E1400))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(palette.warning)
-                            .cornerRadius(14)
-                    }
-                }
-                .disabled(isVerifying)
-                
-                Spacer()
-            }
-            .padding(24)
-            .background(palette.background.ignoresSafeArea())
-            .navigationTitle("Verify Password to Sign Out")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Stay Signed In") { dismiss() }
-                        .fontWeight(.bold)
-                        .foregroundColor(palette.primary)
-                        .disabled(isVerifying)
-                }
-            }
-        }
-        .presentationDetents([.height(320)])
-    }
-    
-    private func verifyAndSignOut() {
-        if passwordInput.isEmpty {
-            errorMsg = "Please enter your password."
-            return
-        }
-        isVerifying = true
-        errorMsg = nil
-        
-        Task {
-            let verified = await appState.verifyPasswordForSignOut(passwordInput)
-            await MainActor.run {
-                isVerifying = false
-                if verified {
-                    dismiss()
-                    appState.signOut()
-                } else {
-                    errorMsg = "Incorrect password. Please try again."
-                }
-            }
-        }
+        .presentationDetents([.height(360)])
     }
 }
 

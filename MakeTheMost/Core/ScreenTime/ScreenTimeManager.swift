@@ -1,28 +1,92 @@
 import Foundation
 import Combine
+import CallKit
 import FamilyControls
 import ManagedSettings
 import DeviceActivity
 
-/// Primary coordinator for FamilyControls, ManagedSettings, and DeviceActivity monitoring.
-/// Implements all 3 blocking triggers including exact 15:00 background re-lock.
-public final class ScreenTimeManager: ObservableObject {
+/// Pure policy evaluator for VoIP / CallKit active-call compatibility:
+/// - System `CallKit` (`InCallService`) incoming/active call controls (Answer, Hang Up, Speakerphone, Bluetooth)
+///   already run outside app shields at the iOS system level.
+/// - In addition, if the user switches into a VoIP call app (WhatsApp, Instagram, Messenger, Telegram) during
+///   an active or incoming call (`hasActiveVoipOrCellularCall == true`), app shields are temporarily suspended
+///   so in-app call controls work seamlessly, while **web domain shields stay enforced** so browsers remain blocked.
+/// - Immediately upon call hang-up (`hasActiveVoipOrCellularCall == false`), full app shields re-lock automatically.
+public struct VoipCallShieldDisposition: Equatable {
+    public let shouldShieldApplications: Bool
+    public let shouldShieldWebDomains: Bool
+
+    public init(shouldShieldApplications: Bool, shouldShieldWebDomains: Bool) {
+        self.shouldShieldApplications = shouldShieldApplications
+        self.shouldShieldWebDomains = shouldShieldWebDomains
+    }
+}
+
+public enum VoipCallShieldPolicy {
+    public static func evaluate(
+        scheduleRequiresShield: Bool,
+        isInRewardWindow: Bool,
+        hasActiveVoipOrCellularCall: Bool
+    ) -> VoipCallShieldDisposition {
+        guard scheduleRequiresShield, !isInRewardWindow else {
+            return VoipCallShieldDisposition(
+                shouldShieldApplications: false,
+                shouldShieldWebDomains: false
+            )
+        }
+
+        if hasActiveVoipOrCellularCall {
+            // Allow in-app VoIP call controls (Speakerphone / Bluetooth / Video) while keeping web domains blocked
+            return VoipCallShieldDisposition(
+                shouldShieldApplications: false,
+                shouldShieldWebDomains: true
+            )
+        }
+
+        return VoipCallShieldDisposition(
+            shouldShieldApplications: true,
+            shouldShieldWebDomains: true
+        )
+    }
+}
+
+/// Primary coordinator for FamilyControls, ManagedSettings, DeviceActivity monitoring,
+/// and CallKit (`CXCallObserver`) active VoIP call compatibility.
+/// Implements all 3 blocking triggers including exact 15:00 background re-lock + instant VoIP hang-up re-lock.
+public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserverDelegate {
     public static let shared = ScreenTimeManager()
     public static let bypassRelockActivityName = "mtm_bypass_relock"
     
     @Published public private(set) var isAuthorized: Bool = false
     @Published public var activitySelection = FamilyActivitySelection()
     @Published public private(set) var isShieldActive: Bool = false
+    @Published public private(set) var isVoipCallActive: Bool = false
     @Published public private(set) var rewardWindowRemainingSeconds: Int = 0
     
     private let managedStore = ManagedSettingsStore()
     private let activityCenter = DeviceActivityCenter()
+    private let callObserver = CXCallObserver()
     private var rewardTimer: AnyCancellable?
     
-    private init() {
+    private override init() {
+        super.init()
+        callObserver.setDelegate(self, queue: .main)
+        self.isVoipCallActive = callObserver.calls.contains { !$0.hasEnded }
         checkAuthorizationStatus()
         loadPersistedSelection()
         startRewardWindowTicker()
+    }
+    
+    // MARK: - CallKit (`CXCallObserverDelegate`) Active VoIP Call Compatibility
+    
+    public func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+        let activeCallPresent = callObserver.calls.contains { !$0.hasEnded }
+        let changed = (self.isVoipCallActive != activeCallPresent)
+        self.isVoipCallActive = activeCallPresent
+        if changed || call.hasEnded {
+            // Immediately suspend app shields during an active VoIP call OR immediately re-lock on hang-up!
+            evaluateAndApplyShields()
+        }
     }
     
     // MARK: - Authorization
@@ -70,25 +134,37 @@ public final class ScreenTimeManager: ObservableObject {
         evaluateAndApplyShields()
     }
     
-    // MARK: - Shield Evaluation & Application (Trigger 1: Active Schedule)
+    // MARK: - Shield Evaluation & Application (Trigger 1 + CallKit VoIP Awareness)
     
     public func evaluateAndApplyShields() {
         let schedules = AppGroupStorage.shared.loadSchedules()
         let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: schedules)
+        let activeCallPresent = callObserver.calls.contains { !$0.hasEnded }
+        self.isVoipCallActive = activeCallPresent
         
-        if decision.inRewardWindow {
+        let disposition = VoipCallShieldPolicy.evaluate(
+            scheduleRequiresShield: decision.shouldShield,
+            isInRewardWindow: decision.inRewardWindow,
+            hasActiveVoipOrCellularCall: activeCallPresent
+        )
+        
+        if !disposition.shouldShieldApplications && !disposition.shouldShieldWebDomains {
             liftShields()
             return
         }
         
-        if decision.shouldShield {
-            applyShields(activeSchedule: decision.matchedSchedule)
-        } else {
-            liftShields()
-        }
+        applyShields(
+            activeSchedule: decision.matchedSchedule,
+            shieldApplications: disposition.shouldShieldApplications,
+            shieldWebDomains: disposition.shouldShieldWebDomains
+        )
     }
     
-    public func applyShields(activeSchedule: MakeTheMostSchedule? = nil) {
+    public func applyShields(
+        activeSchedule: MakeTheMostSchedule? = nil,
+        shieldApplications: Bool = true,
+        shieldWebDomains: Bool = true
+    ) {
         let schedule = activeSchedule ?? AppGroupStorage.shared.loadSchedules().first
         
         // Build custom web domain set from schedule's URL targets
@@ -133,16 +209,26 @@ public final class ScreenTimeManager: ObservableObject {
         AppGroupStorage.shared.updateShieldConfig(shieldConfig)
         
         #if !targetEnvironment(simulator)
-        managedStore.shield.applications = activitySelection.applicationTokens.isEmpty ? nil : activitySelection.applicationTokens
-        managedStore.shield.applicationCategories = activitySelection.categoryTokens.isEmpty
-            ? nil
-            : ShieldSettings.ActivityCategoryPolicy.specific(activitySelection.categoryTokens)
-        let combinedWebDomains = activitySelection.webDomainTokens.union(customDomains)
-        managedStore.shield.webDomains = combinedWebDomains.isEmpty ? nil : combinedWebDomains
+        if shieldApplications {
+            managedStore.shield.applications = activitySelection.applicationTokens.isEmpty ? nil : activitySelection.applicationTokens
+            managedStore.shield.applicationCategories = activitySelection.categoryTokens.isEmpty
+                ? nil
+                : ShieldSettings.ActivityCategoryPolicy.specific(activitySelection.categoryTokens)
+        } else {
+            managedStore.shield.applications = nil
+            managedStore.shield.applicationCategories = nil
+        }
+        
+        if shieldWebDomains {
+            let combinedWebDomains = activitySelection.webDomainTokens.union(customDomains)
+            managedStore.shield.webDomains = combinedWebDomains.isEmpty ? nil : combinedWebDomains
+        } else {
+            managedStore.shield.webDomains = nil
+        }
         #endif
         
         DispatchQueue.main.async {
-            self.isShieldActive = true
+            self.isShieldActive = shieldApplications || shieldWebDomains
         }
     }
     
@@ -218,7 +304,6 @@ public final class ScreenTimeManager: ObservableObject {
     
     public func registerSchedulesWithDeviceActivity(schedules: [MakeTheMostSchedule]) {
         #if !targetEnvironment(simulator)
-        // Stop all schedule monitors except an active 15-min bypass relock monitor
         let existingNames = schedules.map { DeviceActivityName($0.id) }
         if !existingNames.isEmpty {
             activityCenter.stopMonitoring(existingNames)

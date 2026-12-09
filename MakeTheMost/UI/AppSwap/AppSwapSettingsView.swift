@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// 5-Second Mindful Redirection Notice & Interception / Missing-App Fallback Screens
-/// Mirroring Android's RedirectNoticeScreen.kt & InterceptScreen.kt 1:1.
+/// 5-Second Mindful Redirection Notice & Clean Interception / Motivation Card Screens
+/// Mirroring Android v1.0.4 `RedirectNoticeScreen.kt` & `InterceptScreen.kt` 1:1.
+/// Note (Update 6): Zero compliance reminder text/box above the single clean bordered `Bypass via ...` button.
 public struct InterceptFlowContainerView: View {
     @EnvironmentObject var appState: AppState
     
@@ -25,28 +26,33 @@ public struct InterceptFlowContainerView: View {
     }
     
     public var body: some View {
-        if !showFinalInterceptCard {
-            RedirectNoticeView(
-                schedule: schedule,
-                matchedTargetName: matchedTargetName,
-                onCountdownFinished: {
-                    if !cancelledForChallenge {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showFinalInterceptCard = true
+        Group {
+            if !showFinalInterceptCard {
+                RedirectNoticeView(
+                    schedule: schedule,
+                    matchedTargetName: matchedTargetName,
+                    onCountdownFinished: {
+                        if !cancelledForChallenge {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                showFinalInterceptCard = true
+                            }
                         }
-                    }
-                },
-                onStartChallengeBypass: startChallengeSingleTap
-            )
-        } else {
-            InterceptCardScreenView(
-                schedule: schedule,
-                matchedTargetName: matchedTargetName,
-                onCloseToDashboard: {
-                    appState.currentScreen = .dashboard
-                },
-                onStartChallengeBypass: startChallengeSingleTap
-            )
+                    },
+                    onStartChallengeBypass: startChallengeSingleTap
+                )
+            } else {
+                InterceptCardScreenView(
+                    schedule: schedule,
+                    matchedTargetName: matchedTargetName,
+                    onCloseToDashboard: {
+                        appState.currentScreen = .dashboard
+                    },
+                    onStartChallengeBypass: startChallengeSingleTap
+                )
+            }
+        }
+        .onAppear {
+            AppGroupStorage.shared.recordVerifiedInterceptionDay()
         }
     }
     
@@ -162,7 +168,7 @@ private struct RedirectNoticeView: View {
             
             Spacer()
             
-            // Single-Tap Bypass Challenge Button
+            // Single clean bordered Bypass action button (no compliance reminder wrapper above it)
             Button(action: {
                 isActive = false
                 onStartChallengeBypass()
@@ -235,7 +241,7 @@ private struct InterceptCardScreenView: View {
             Spacer()
             
             if schedule.defaultAction == .directAppSwap && isReplacementAppMissing {
-                // Missing Replacement App Fallback Card (Exact Spec Section 6 Step 3)
+                // Missing Replacement App Fallback Card
                 VStack(spacing: 14) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 40))
@@ -352,7 +358,7 @@ private struct InterceptCardScreenView: View {
             
             Spacer()
             
-            // Single-Tap Bypass Challenge Button
+            // Single clean bordered Bypass action button (no compliance reminder wrapper above it)
             Button(action: onStartChallengeBypass) {
                 HStack(spacing: 6) {
                     Image(systemName: "bolt.fill")

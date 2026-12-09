@@ -8,6 +8,8 @@ public class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     
     private func buildConfiguration() -> ShieldConfiguration {
         let storage = AppGroupStorage.shared
+        // Record real-world proven shielding today toward 3-day troubleshooting banner auto-close
+        storage.recordVerifiedInterceptionDay()
         let config = storage.loadShieldConfig()
         
         let scriptureBody = "\"\(config.scriptureText)\"\n— \(config.scriptureReference)"

@@ -11,6 +11,8 @@ public enum AppScreenDestination: Equatable {
 }
 
 public final class AppState: ObservableObject {
+    public static let signOutCoolingSeconds = AuthValidators.signOutCoolingSeconds
+
     @Published public var currentScreen: AppScreenDestination
     @Published public var schedules: [MakeTheMostSchedule] = []
     @Published public var dailySummaries: [DailyComplianceSummary] = []
@@ -38,7 +40,7 @@ public final class AppState: ObservableObject {
         let onboarded = storage.hasCompletedOnboarding && savedAccount != nil
         
         self.userAccount = savedAccount
-        self.schedules = savedAccount != nil ? storage.loadSchedules() : []
+        self.schedules = savedAccount != nil ? storage.loadSchedules(forEmail: savedAccount?.email) : []
         self.dailySummaries = savedAccount != nil ? storage.loadDailySummaries() : []
         self.motivationCards = storage.loadMotivationCards()
         self.themeMode = storage.themeMode
@@ -51,10 +53,29 @@ public final class AppState: ObservableObject {
         }
     }
     
+    /// Strictly device-local schedule resolution on sign-in: ignores any cloud `schedulesJson`.
+    public static func resolveLocalSchedulesOnSignIn(
+        localSchedules: [MakeTheMostSchedule],
+        cloudSchedulesJson: String?
+    ) -> [MakeTheMostSchedule] {
+        _ = cloudSchedulesJson
+        return localSchedules
+    }
+    
     public func loadData() {
         let storage = AppGroupStorage.shared
         self.userAccount = storage.loadUserAccount()
-        self.schedules = self.userAccount != nil ? storage.loadSchedules() : []
+        if let acc = self.userAccount {
+            let localOnly = Self.resolveLocalSchedulesOnSignIn(
+                localSchedules: storage.loadSchedules(forEmail: acc.email),
+                cloudSchedulesJson: acc.schedulesJson
+            )
+            self.schedules = localOnly
+            ScreenTimeManager.shared.evaluateAndApplyShields()
+            ScreenTimeManager.shared.registerSchedulesWithDeviceActivity(schedules: localOnly)
+        } else {
+            self.schedules = []
+        }
         self.dailySummaries = self.userAccount != nil ? storage.loadDailySummaries() : []
         self.motivationCards = storage.loadMotivationCards()
         self.themeMode = storage.themeMode
@@ -71,7 +92,6 @@ public final class AppState: ObservableObject {
         if !motivationCards.contains(trimmed) {
             motivationCards.append(trimmed)
             AppGroupStorage.shared.saveMotivationCards(motivationCards)
-            syncSchedulesToCloud()
         }
     }
     
@@ -88,10 +108,10 @@ public final class AppState: ObservableObject {
             schedules.insert(schedule, at: 0)
         }
         
-        AppGroupStorage.shared.saveSchedules(schedules)
+        // Strictly device-local save (no /api/users/sync-schedules network upload in V1)
+        AppGroupStorage.shared.saveSchedules(schedules, forEmail: userAccount?.email)
         ScreenTimeManager.shared.evaluateAndApplyShields()
         ScreenTimeManager.shared.registerSchedulesWithDeviceActivity(schedules: schedules)
-        syncSchedulesToCloud()
         
         // Record scheduled minutes in DailyComplianceSummary and sync to /api/compliance/sync
         let durationMinutes: Int
@@ -120,18 +140,20 @@ public final class AppState: ObservableObject {
             return false
         }
         schedules.removeAll { $0.id == scheduleId }
-        AppGroupStorage.shared.saveSchedules(schedules)
+        // Strictly device-local delete (no /api/users/sync-schedules upload in V1)
+        AppGroupStorage.shared.saveSchedules(schedules, forEmail: userAccount?.email)
         ScreenTimeManager.shared.evaluateAndApplyShields()
         ScreenTimeManager.shared.registerSchedulesWithDeviceActivity(schedules: schedules)
-        syncSchedulesToCloud()
         showToast("Deleted \"\(existing.name)\"")
         return true
     }
     
-    /// Enforces immutable account email: only updates Full Name and Accountability Partner Email.
+    /// Enforces immutable account email: updates Full Name (combined First + Last) and preserves Partner Email.
     public func updateProfile(fullName: String, partnerEmail: String) {
         guard var acc = userAccount else { return }
-        acc.fullName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        acc.fullName = trimmed
         acc.partnerEmail = partnerEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         self.userAccount = acc
         AppGroupStorage.shared.saveUserAccount(acc)
@@ -141,22 +163,8 @@ public final class AppState: ObservableObject {
         }
     }
     
-    /// Verifies password locally first, with /api/users/login cloud fallback.
-    public func verifyPasswordForSignOut(_ password: String) async -> Bool {
-        guard let acc = userAccount else { return true }
-        let inputHash = NeonAPIClient.sha256(password)
-        if !acc.passwordHash.isEmpty && inputHash.lowercased() == acc.passwordHash.lowercased() {
-            return true
-        }
-        if let verifiedAcc = try? await NeonAPIClient.shared.login(email: acc.email, password: password) {
-            await MainActor.run {
-                self.userAccount = verifiedAcc
-            }
-            return true
-        }
-        return false
-    }
-    
+    /// Password-free sign-out after the 5-second mindful cooling pause.
+    /// Pauses active shields while keeping local schedules safely saved on this device.
     public func signOut() {
         AppGroupStorage.shared.clearActiveUserSession()
         ScreenTimeManager.shared.liftShields()
@@ -201,6 +209,7 @@ public final class AppState: ObservableObject {
     
     public func routeInterceptionDestination(_ destination: String) {
         guard userAccount != nil else { return }
+        AppGroupStorage.shared.recordVerifiedInterceptionDay()
         let activeSchedule = schedules.first { ScheduleEvaluator.isScheduleCurrentlyActive(schedule: $0) }
             ?? schedules.first
             ?? MakeTheMostSchedule()
@@ -263,19 +272,6 @@ public final class AppState: ObservableObject {
             if self?.toastMessage == message {
                 self?.toastMessage = nil
             }
-        }
-    }
-    
-    private func syncSchedulesToCloud() {
-        guard let acc = userAccount else { return }
-        let currentSchedules = schedules
-        let currentCards = motivationCards
-        Task {
-            await NeonAPIClient.shared.syncSchedules(
-                account: acc,
-                schedules: currentSchedules,
-                motivationCards: currentCards
-            )
         }
     }
 }

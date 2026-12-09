@@ -9,7 +9,7 @@ private enum OnboardingStage {
     case ruleWizard
 }
 
-/// Exact 5-Stage Onboarding & Permissions Flow matching Spec Section 3
+/// Exact 5-Stage Onboarding & Permissions Flow matching Android v1.0.4
 public struct OnboardingFlowView: View {
     @Environment(\.mtmPalette) private var palette
     @EnvironmentObject var appState: AppState
@@ -67,7 +67,7 @@ public struct OnboardingFlowView: View {
                 let isExistingUser = isFromDashboard || !appState.schedules.isEmpty
                 PermissionsStageView(
                     hasExistingSetup: isExistingUser,
-                    primaryButtonText: isExistingUser ? "Back to Dashboard" : "Continue",
+                    primaryButtonText: isExistingUser ? "Back to Dashboard" : "Continue to Setup",
                     onBackToDashboard: finishOnboardingToDashboard,
                     onContinue: {
                         if isExistingUser {
@@ -147,7 +147,7 @@ private struct WelcomeStageView: View {
             
             VStack(spacing: 12) {
                 Button(action: onContinue) {
-                    Text("Continue")
+                    Text("Get Started")
                         .primaryButtonStyle()
                 }
                 
@@ -164,7 +164,7 @@ private struct WelcomeStageView: View {
     }
 }
 
-// MARK: - 2. SIGN_UP Stage (Server-Verified POST /api/users/sync with isSignUp: true)
+// MARK: - 2. SIGN_UP Stage (First/Last Name, Strict Email, 8+ Char Letter+Number Password)
 
 private struct SignUpStageView: View {
     @Environment(\.mtmPalette) private var palette
@@ -175,7 +175,8 @@ private struct SignUpStageView: View {
     let onSwitchToSignIn: () -> Void
     let onBack: () -> Void
     
-    @State private var fullName: String
+    @State private var firstName: String
+    @State private var lastName: String
     @State private var email: String
     @State private var password: String = ""
     @State private var confirmPassword: String = ""
@@ -194,7 +195,9 @@ private struct SignUpStageView: View {
         self.onSignedUp = onSignedUp
         self.onSwitchToSignIn = onSwitchToSignIn
         self.onBack = onBack
-        _fullName = State(initialValue: existingAccount?.fullName ?? "")
+        let split = AuthValidators.splitFullName(existingAccount?.fullName)
+        _firstName = State(initialValue: split.firstName)
+        _lastName = State(initialValue: split.lastName)
         _email = State(initialValue: existingAccount?.email ?? "")
     }
     
@@ -229,9 +232,18 @@ private struct SignUpStageView: View {
                 .padding(.top, 4)
                 
                 VStack(spacing: 12) {
-                    TextField("Full Name", text: $fullName)
-                        .mtmOutlinedField()
-                        .onChange(of: fullName) { _ in errorMsg = nil }
+                    // Side-by-side First Name & Last Name required fields
+                    HStack(spacing: 10) {
+                        TextField("First Name", text: $firstName)
+                            .textInputAutocapitalization(.words)
+                            .mtmOutlinedField()
+                            .onChange(of: firstName) { _ in errorMsg = nil }
+                        
+                        TextField("Last Name", text: $lastName)
+                            .textInputAutocapitalization(.words)
+                            .mtmOutlinedField()
+                            .onChange(of: lastName) { _ in errorMsg = nil }
+                    }
                     
                     TextField("Your Email Address", text: $email)
                         .keyboardType(.emailAddress)
@@ -241,7 +253,7 @@ private struct SignUpStageView: View {
                         .onChange(of: email) { _ in errorMsg = nil }
                     
                     PasswordInputField(
-                        placeholder: "Password",
+                        placeholder: "Password (8+ chars, letter & number)",
                         text: $password,
                         isVisible: $showPassword
                     )
@@ -305,21 +317,25 @@ private struct SignUpStageView: View {
     }
     
     private func submitSignUp() {
-        let trimmedName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let combinedNameResult = AuthValidators.validateAndCombineName(firstName: firstName, lastName: lastName)
+        guard case .success(let combinedFullName) = combinedNameResult else {
+            if case .failure(let err) = combinedNameResult {
+                errorMsg = err.message
+            }
+            return
+        }
         
-        if trimmedName.isEmpty {
-            errorMsg = "Please enter your full name."
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard AuthValidators.isValidEmailAddress(trimmedEmail) else {
+            errorMsg = "Please enter a valid email address (e.g. name@example.com)."
             return
         }
-        if trimmedEmail.isEmpty || !trimmedEmail.contains("@") {
-            errorMsg = "Please enter a valid email address."
+        
+        if let passwordError = AuthValidators.validateNewPasswordStrength(password) {
+            errorMsg = passwordError
             return
         }
-        if password.count < 4 {
-            errorMsg = "Password must be at least 4 characters."
-            return
-        }
+        
         if password != confirmPassword {
             errorMsg = "Passwords do not match."
             return
@@ -329,7 +345,7 @@ private struct SignUpStageView: View {
         errorMsg = nil
         
         let candidateAccount = UserAccount(
-            fullName: trimmedName,
+            fullName: combinedFullName,
             email: trimmedEmail,
             partnerEmail: "",
             passwordHash: NeonAPIClient.sha256(password)
@@ -356,7 +372,7 @@ private struct SignUpStageView: View {
     }
 }
 
-// MARK: - 3. SIGN_IN Stage
+// MARK: - 3. SIGN_IN Stage (Legacy Password Compatible, Device-Local Schedules Subtitle)
 
 private struct SignInStageView: View {
     @Environment(\.mtmPalette) private var palette
@@ -397,7 +413,7 @@ private struct SignInStageView: View {
                         .font(.system(size: 24, weight: .heavy))
                         .foregroundColor(palette.textPrimary)
                     
-                    Text("Sign in to restore your schedules and focus settings.")
+                    Text("Sign in to access your account and focus progress on this device.")
                         .font(.system(size: 13))
                         .foregroundColor(palette.textSecondary)
                         .multilineTextAlignment(.center)
@@ -487,6 +503,7 @@ private struct SignInStageView: View {
             return
         }
         
+        // Intentionally NO password strength check here so legacy accounts sign in seamlessly
         isLoading = true
         errorMessage = nil
         
@@ -510,7 +527,7 @@ private struct SignInStageView: View {
     }
 }
 
-// MARK: - 4. PERMISSIONS Stage (Dedicated Interactive Screen Time + Notifications + Shortcuts Guide)
+// MARK: - 4. PERMISSIONS Stage (Uncluttered Core Permissions Screen)
 
 private struct PermissionsStageView: View {
     @Environment(\.mtmPalette) private var palette
@@ -559,21 +576,21 @@ private struct PermissionsStageView: View {
                     }
                     .padding(.top, 12)
                     
-                    Text("Permissions & Diagnostics")
+                    Text("Enable Interception")
                         .font(.system(size: 24, weight: .heavy))
                         .foregroundColor(palette.textPrimary)
                     
-                    Text("All app and website blocking stays 100% private on-device via Apple's Screen Time API. Never reads keystrokes, messages, or browsing history.")
+                    Text("100% of app & website blocking runs privately on-device via Apple's Screen Time API. Never reads keystrokes, messages, or browsing history.")
                         .font(.system(size: 13.5))
                         .foregroundColor(palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .lineSpacing(3)
                         .padding(.bottom, 6)
                     
-                    // Card 1: Screen Time Authorization
+                    // Core Permission 1: Screen Time Authorization
                     PermissionStatusCard(
                         iconName: "hourglass.badge.plus",
-                        title: "Screen Time Protection",
+                        title: "1. Screen Time Protection",
                         description: "Required to shield distracting apps & websites during scheduled focus windows (100% on-device).",
                         isActive: screenTimeManager.isAuthorized,
                         buttonTitle: "Authorize Screen Time",
@@ -582,42 +599,45 @@ private struct PermissionsStageView: View {
                         }
                     )
                     
-                    // Card 2: Notifications Permission
+                    // Core Permission 2: Notifications Permission
                     PermissionStatusCard(
                         iconName: "bell.badge.fill",
-                        title: "Challenge Notifications",
+                        title: "2. Challenge Notifications",
                         description: "Allows instant 1-tap transitions from the Screen Time shield directly into your Bypass Challenge.",
                         isActive: notificationsAuthorized,
                         buttonTitle: "Enable Notifications",
                         onAction: requestNotificationsPermission
                     )
                     
-                    // Card 3: Optional Zero-Tap Apple Shortcuts App Swap Guide
-                    Button(action: { showShortcutsGuide = true }) {
-                        HStack(spacing: 14) {
-                            Image(systemName: "bolt.horizontal.circle.fill")
-                                .font(.system(size: 22))
-                                .foregroundColor(palette.primary)
-                            
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("0-Tap Apple Shortcuts App Swap (Optional)")
-                                    .font(.system(size: 14.5, weight: .bold))
-                                    .foregroundColor(palette.textPrimary)
-                                Text("View setup guide for instant zero-click app redirection")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(palette.textSecondary)
+                    // Keep initial Onboarding uncluttered with core permissions only;
+                    // show optional 0-tap Apple Shortcuts guide only when revisiting Permissions after setup.
+                    if hasExistingSetup {
+                        Button(action: { showShortcutsGuide = true }) {
+                            HStack(spacing: 14) {
+                                Image(systemName: "bolt.horizontal.circle.fill")
+                                    .font(.system(size: 22))
+                                    .foregroundColor(palette.primary)
+                                
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("0-Tap Apple Shortcuts App Swap (Optional)")
+                                        .font(.system(size: 14.5, weight: .bold))
+                                        .foregroundColor(palette.textPrimary)
+                                    Text("View setup guide for instant zero-click app redirection")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(palette.textSecondary)
+                                }
+                                
+                                Spacer()
+                                
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(palette.textMuted)
                             }
-                            
-                            Spacer()
-                            
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(palette.textMuted)
+                            .padding(16)
+                            .frostedCardStyle()
                         }
-                        .padding(16)
-                        .frostedCardStyle()
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
@@ -691,7 +711,6 @@ private struct PermissionStatusCard: View {
                 
                 Spacer()
                 
-                // Live Status Badge ("Active" vs "Action Needed")
                 HStack(spacing: 4) {
                     Image(systemName: isActive ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                         .font(.system(size: 11))
@@ -779,7 +798,7 @@ private struct ForgotPasswordModal: View {
                     Text(msg)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(palette.primary)
-                    Text("Please check your inbox (and spam folder) and tap the link to choose a new password.")
+                    Text("Please check your inbox (and spam/junk folder) and tap the link to choose a new password. Once updated, you can sign in right here.")
                         .font(.system(size: 13))
                         .foregroundColor(palette.textSecondary)
                     Button(action: { dismiss() }) {
@@ -840,8 +859,8 @@ private struct ForgotPasswordModal: View {
     
     private func sendReset() {
         let trimmed = resetEmail.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            errorMsg = "Please enter your email address."
+        guard AuthValidators.isValidEmailAddress(trimmed) else {
+            errorMsg = "Please enter a valid email address."
             return
         }
         isSending = true

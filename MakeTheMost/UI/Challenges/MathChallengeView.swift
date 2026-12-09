@@ -1,123 +1,102 @@
 import SwiftUI
 
+/// Randomized Cognitive Mental Math Challenge View matching Android v1.0.4 `CognitiveMathChallengeView`:
+/// - Freshly randomized problems every session (`Standard = 3`, `Challenging = 5`, `Intense = 8`)
+/// - Submitting a wrong answer keeps the user on the current problem (`"Incorrect — try Problem X again."`)
+///   instead of resetting back to Problem 1.
 public struct MathChallengeView: View {
     @Environment(\.mtmPalette) private var palette
     
-    private let problems: [MathProblem]
+    @State private var problems: [MathProblem]
     private let onCompleted: () -> Void
     @State private var currentIndex: Int = 0
-    @State private var userStreak: Int = 0
     @State private var answerInput: String = ""
-    @State private var errorMessage: String? = nil
+    @State private var feedback: String = "Solve each problem to unlock."
+    @State private var lastSubmitWasCorrect: Bool? = nil
     @FocusState private var isFieldFocused: Bool
     
     private let hapticFeedback = UINotificationFeedbackGenerator()
     
     public init(difficulty: ChallengeDifficulty, onCompleted: @escaping () -> Void = {}) {
-        self.problems = ChallengeEngine.generateMathGauntlet(difficulty: difficulty)
+        _problems = State(initialValue: ChallengeEngine.generateMathGauntlet(difficulty: difficulty))
         self.onCompleted = onCompleted
     }
     
-    public var body: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 6) {
-                Text("Cognitive Mental Math")
-                    .font(.caption)
-                    .fontWeight(.bold)
-                    .foregroundColor(palette.secondary)
-                    .textCase(.uppercase)
-                    .tracking(1.5)
-                
-                Text("Solve \(problems.count) in a Row")
-                    .font(.title3)
-                    .fontWeight(.heavy)
-                    .foregroundColor(palette.textPrimary)
-                
-                Text("One wrong answer resets your streak to 0.")
-                    .font(.subheadline)
-                    .foregroundColor(palette.textSecondary)
-            }
-            .padding(.top, 12)
-            
-            HStack(spacing: 8) {
-                ForEach(0..<problems.count, id: \.self) { idx in
-                    Circle()
-                        .fill(idx < userStreak ? palette.primary : palette.border)
-                        .frame(width: 13, height: 13)
-                }
-            }
-            
-            Spacer()
-            
-            VStack(spacing: 16) {
-                Text(currentProblem.expression)
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
-                    .foregroundColor(palette.textPrimary)
-                
-                TextField("Answer", text: $answerInput)
-                    .focused($isFieldFocused)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.center)
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: 180)
-                    .background(palette.surface)
-                    .foregroundColor(palette.textPrimary)
-                    .cornerRadius(12)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(palette.primary, lineWidth: 1.5)
-                    )
-            }
-            .padding(28)
-            .frame(maxWidth: .infinity)
-            .frostedCardStyle()
-            
-            if let error = errorMessage {
-                Text(error)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundColor(palette.error)
-            }
-            
-            Spacer()
-            
-            Button(action: submitAnswer) {
-                Text("Submit Answer")
-                    .primaryButtonStyle(isEnabled: !answerInput.isEmpty)
-            }
-            .disabled(answerInput.isEmpty)
+    private var activeProblem: MathProblem {
+        problems[min(max(0, currentIndex), max(0, problems.count - 1))]
+    }
+    
+    private var feedbackColor: Color {
+        switch lastSubmitWasCorrect {
+        case .some(true): return palette.primary
+        case .some(false): return palette.error
+        case .none: return palette.textSecondary
         }
-        .padding(24)
+    }
+    
+    public var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 14) {
+                    Text("Problem \(currentIndex + 1) of \(problems.count)")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(palette.warning)
+                    
+                    Text("\(activeProblem.expression) = ?")
+                        .font(.system(size: 30, weight: .heavy, design: .rounded))
+                        .foregroundColor(palette.textPrimary)
+                        .multilineTextAlignment(.center)
+                    
+                    TextField("Enter exact integer answer", text: $answerInput)
+                        .focused($isFieldFocused)
+                        .keyboardType(.numberPad)
+                        .font(.system(size: 17, weight: .semibold))
+                        .mtmOutlinedField()
+                    
+                    Text(feedback)
+                        .font(.system(size: 12.5, weight: lastSubmitWasCorrect != nil ? .semibold : .regular))
+                        .foregroundColor(feedbackColor)
+                        .multilineTextAlignment(.center)
+                    
+                    Button(action: submitAnswer) {
+                        Text("Submit Answer")
+                            .primaryButtonStyle()
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity)
+                .frostedCardStyle()
+            }
+            .padding(24)
+        }
         .background(palette.background.ignoresSafeArea())
         .onAppear {
             isFieldFocused = true
         }
     }
     
-    private var currentProblem: MathProblem {
-        problems[min(currentIndex, problems.count - 1)]
-    }
-    
     private func submitAnswer() {
-        guard let entered = Int(answerInput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            return
-        }
-        if entered == currentProblem.expectedAnswer {
+        let eval = ChallengeEngine.evaluateMathSubmission(
+            currentIndex: currentIndex,
+            totalProblems: problems.count,
+            expectedAnswer: activeProblem.expectedAnswer,
+            rawAnswerInput: answerInput
+        )
+        answerInput = ""
+        lastSubmitWasCorrect = eval.isCorrect
+        feedback = eval.feedbackMessage
+        
+        if eval.isCorrect {
             hapticFeedback.notificationOccurred(.success)
-            errorMessage = nil
-            answerInput = ""
-            userStreak += 1
-            if userStreak >= problems.count {
-                onCompleted()
-            } else {
-                currentIndex = (currentIndex + 1) % problems.count
-            }
         } else {
             hapticFeedback.notificationOccurred(.error)
-            errorMessage = "Incorrect! Streak reset to 0."
-            userStreak = 0
-            answerInput = ""
+        }
+        
+        if eval.isGauntletComplete {
+            isFieldFocused = false
+            onCompleted()
+        } else {
+            currentIndex = eval.nextProblemIndex
         }
     }
 }
