@@ -408,7 +408,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.defaultAction = InterceptionAction(rawValue: rawAction) ?? .directAppSwap
         let rawPkg = try? c.decodeIfPresent(String.self, forKey: .defaultReplacementPackage)
         self.defaultReplacementPackage = (rawPkg?.isEmpty == true) ? nil : rawPkg
-        let rawLbl = try? c.decodeIfPresent(String.self, forKey: .replacementAppLabel)
+        let rawLbl = try? c.decodeIfPresent(String.self, forKey: .defaultReplacementLabel)
         self.defaultReplacementLabel = (rawLbl?.isEmpty == true) ? nil : rawLbl
         let cards = (try? c.decode([String].self, forKey: .defaultMotivationCards)) ?? []
         self.defaultMotivationCards = cards.isEmpty ? ["Pray"] : cards
