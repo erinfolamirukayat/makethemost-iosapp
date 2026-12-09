@@ -14,7 +14,7 @@ public struct DashboardView: View {
     @State private var isBannerDismissed: Bool = AppGroupStorage.shared.isTroubleshootingBannerDismissed
     @State private var verifiedDayCount: Int = AppGroupStorage.shared.verifiedInterceptionDayCount
     
-    private let minuteTicker = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+    private let clockTicker = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
     
     public init() {}
     
@@ -28,8 +28,18 @@ public struct DashboardView: View {
     }
     
     private func refreshBannerState() {
+        currentTime = Date()
         isBannerDismissed = AppGroupStorage.shared.isTroubleshootingBannerDismissed
         verifiedDayCount = AppGroupStorage.shared.verifiedInterceptionDayCount
+    }
+    
+    private func openEditorIfUnlocked(_ schedule: MakeTheMostSchedule) {
+        currentTime = Date()
+        if ScheduleEvaluator.canEditScheduleSettings(schedule: schedule, now: currentTime) {
+            appState.currentScreen = .ruleBuilder(scheduleToEdit: schedule)
+        } else {
+            appState.showToast("Locked! Settings cannot be changed while this schedule is active.")
+        }
     }
     
     public var body: some View {
@@ -178,13 +188,10 @@ public struct DashboardView: View {
                                         viewingScheduleDetails = schedule
                                     },
                                     onEdit: {
-                                        if isLocked {
-                                            appState.showToast("Locked! Settings cannot be changed while this schedule is active.")
-                                        } else {
-                                            appState.currentScreen = .ruleBuilder(scheduleToEdit: schedule)
-                                        }
+                                        openEditorIfUnlocked(schedule)
                                     },
                                     onDelete: {
+                                        currentTime = Date()
                                         _ = appState.deleteScheduleIfUnlocked(schedule.id)
                                     }
                                 )
@@ -196,8 +203,6 @@ public struct DashboardView: View {
                 }
                 
                 // 5. Bottom Dismissible Troubleshooting Banner (below Your Schedules)
-                // Only visible after >= 1 schedule exists and core permissions are granted;
-                // permanently dismissed on `✕` and auto-closes after 3 distinct verified interception days.
                 if shouldShowTroubleshootingBanner {
                     HStack(spacing: 8) {
                         Button(action: { showTroubleshootingSheet = true }) {
@@ -246,7 +251,7 @@ public struct DashboardView: View {
                     refreshBannerState()
                 }
             }
-            .onReceive(minuteTicker) { now in
+            .onReceive(clockTicker) { now in
                 currentTime = now
             }
             .sheet(isPresented: $showTroubleshootingSheet, onDismiss: refreshBannerState) {
@@ -254,7 +259,7 @@ public struct DashboardView: View {
             }
             .sheet(item: $viewingScheduleDetails) { schedule in
                 ScheduleDetailsModal(schedule: schedule) {
-                    appState.currentScreen = .ruleBuilder(scheduleToEdit: schedule)
+                    openEditorIfUnlocked(schedule)
                 }
             }
         }

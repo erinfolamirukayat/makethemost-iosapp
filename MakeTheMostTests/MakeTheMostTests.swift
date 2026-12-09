@@ -449,4 +449,55 @@ final class MakeTheMostTests: XCTestCase {
         XCTAssertFalse(inReward.shouldShieldApplications)
         XCTAssertFalse(inReward.shouldShieldWebDomains)
     }
+
+    // MARK: - 9. Active Schedule Anti-Tamper Lock & Today-Anchored Time Picker
+
+    func testActiveScheduleAntiTamperLockAndTimePickerTodayAnchoring() {
+        let cal = Calendar.current
+        let baseToday = Date()
+
+        // 1. Verify TimeWheelPickerModal anchors strictly to today's date without Year-0001 LMT shifts
+        for testMins in [0, 9 * 60, 11 * 60 + 5, 22 * 60 + 37, 23 * 60 + 59] {
+            let anchored = TimeWheelPickerModal.dateAnchoredToday(minutesFromMidnight: testMins, referenceDate: baseToday)
+            let comps = cal.dateComponents([.year, .hour, .minute], from: anchored)
+            XCTAssertEqual(comps.year, cal.component(.year, from: baseToday))
+            XCTAssertEqual((comps.hour ?? -1) * 60 + (comps.minute ?? -1), testMins)
+        }
+
+        // 2. Same-day schedule (9:00 AM - 5:00 PM): locked inside window, editable outside window
+        let daytimeSchedule = MakeTheMostSchedule(
+            id: "day-1",
+            name: "Work Focus",
+            startTimeMinutes: 9 * 60,
+            endTimeMinutes: 17 * 60
+        )
+        let at1030Am = cal.date(bySettingHour: 10, minute: 30, second: 0, of: baseToday)!
+        let at830Pm = cal.date(bySettingHour: 20, minute: 30, second: 0, of: baseToday)!
+
+        XCTAssertTrue(ScheduleEvaluator.isScheduleCurrentlyActive(schedule: daytimeSchedule, now: at1030Am))
+        XCTAssertFalse(ScheduleEvaluator.canEditScheduleSettings(schedule: daytimeSchedule, now: at1030Am))
+
+        XCTAssertFalse(ScheduleEvaluator.isScheduleCurrentlyActive(schedule: daytimeSchedule, now: at830Pm))
+        XCTAssertTrue(ScheduleEvaluator.canEditScheduleSettings(schedule: daytimeSchedule, now: at830Pm))
+
+        // 3. Overnight schedule (10:00 PM - 6:00 AM): locked at 11:05 PM AND 2:05 AM, editable at 2:00 PM
+        let overnightSchedule = MakeTheMostSchedule(
+            id: "night-1",
+            name: "Night Wind-Down",
+            startTimeMinutes: 22 * 60,
+            endTimeMinutes: 6 * 60
+        )
+        let at1105Pm = cal.date(bySettingHour: 23, minute: 5, second: 0, of: baseToday)!
+        let at205Am = cal.date(bySettingHour: 2, minute: 5, second: 0, of: baseToday)!
+        let at200Pm = cal.date(bySettingHour: 14, minute: 0, second: 0, of: baseToday)!
+
+        XCTAssertTrue(ScheduleEvaluator.isScheduleCurrentlyActive(schedule: overnightSchedule, now: at1105Pm))
+        XCTAssertFalse(ScheduleEvaluator.canEditScheduleSettings(schedule: overnightSchedule, now: at1105Pm))
+
+        XCTAssertTrue(ScheduleEvaluator.isScheduleCurrentlyActive(schedule: overnightSchedule, now: at205Am))
+        XCTAssertFalse(ScheduleEvaluator.canEditScheduleSettings(schedule: overnightSchedule, now: at205Am))
+
+        XCTAssertFalse(ScheduleEvaluator.isScheduleCurrentlyActive(schedule: overnightSchedule, now: at200Pm))
+        XCTAssertTrue(ScheduleEvaluator.canEditScheduleSettings(schedule: overnightSchedule, now: at200Pm))
+    }
 }

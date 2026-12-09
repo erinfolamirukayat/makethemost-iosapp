@@ -32,6 +32,7 @@ public struct RuleSetupView: View {
     @State private var ruleName: String
     @State private var startTimeMinutes: Int
     @State private var endTimeMinutes: Int
+    @State private var currentClockDate: Date = Date()
     
     // Modals & Pickers
     @State private var showFamilyPickerSheet: Bool = false
@@ -40,6 +41,8 @@ public struct RuleSetupView: View {
     @State private var showReplacementSearchSheet: Bool = false
     @State private var showAddCustomCardSheet: Bool = false
     @State private var editingTimePicker: ActiveTimePickerType? = nil
+    
+    private let stepClockTicker = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
     
     private enum ActiveTimePickerType: Identifiable {
         case start
@@ -126,6 +129,22 @@ public struct RuleSetupView: View {
         default:
             return true
         }
+    }
+    
+    private var currentDeviceMinutesFromMidnight: Int {
+        let cal = Calendar.current
+        return cal.component(.hour, from: currentClockDate) * 60 + cal.component(.minute, from: currentClockDate)
+    }
+    
+    private var willActivateImmediatelyOnSave: Bool {
+        guard startTimeMinutes != endTimeMinutes else { return false }
+        let preview = MakeTheMostSchedule(
+            startTimeMinutes: startTimeMinutes,
+            endTimeMinutes: endTimeMinutes,
+            activeDaysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+            isEnabled: true
+        )
+        return ScheduleEvaluator.isScheduleCurrentlyActive(schedule: preview, now: currentClockDate)
     }
     
     public var body: some View {
@@ -247,6 +266,15 @@ public struct RuleSetupView: View {
             .padding(.vertical, 16)
         }
         .background(palette.background.ignoresSafeArea())
+        .onAppear {
+            currentClockDate = Date()
+            if let existing = existingSchedule, !ScheduleEvaluator.canEditScheduleSettings(schedule: existing, now: Date()) {
+                onCancel()
+            }
+        }
+        .onReceive(stepClockTicker) { tick in
+            currentClockDate = tick
+        }
         .sheet(isPresented: $showFamilyPickerSheet) {
             FamilyActivityPickerSheet()
         }
@@ -296,6 +324,7 @@ public struct RuleSetupView: View {
                 } else {
                     endTimeMinutes = newMinutes
                 }
+                currentClockDate = Date()
             }
         }
     }
@@ -624,7 +653,7 @@ public struct RuleSetupView: View {
         }
     }
     
-    // MARK: - Step 4 of 5: 15-Minute Bypass Challenge (4 Categories & 4 Difficulties)
+    // MARK: - Step 4 of 5: 15-Minute Bypass Challenge
     
     private var step4BypassChallengeView: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -685,7 +714,9 @@ public struct RuleSetupView: View {
     // MARK: - Step 5 of 5: Schedule Name & Active Hours
     
     private var step5ScheduleHoursView: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let isActiveRightNow = willActivateImmediatelyOnSave
+        
+        return VStack(alignment: .leading, spacing: 14) {
             Text("When should this rule run?")
                 .font(.system(size: 24, weight: .heavy))
                 .foregroundColor(palette.textPrimary)
@@ -707,9 +738,17 @@ public struct RuleSetupView: View {
             }
             
             VStack(alignment: .leading, spacing: 8) {
-                Text("Active Focus Hours")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(palette.textSecondary)
+                HStack {
+                    Text("Active Focus Hours")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(palette.textSecondary)
+                    
+                    Spacer()
+                    
+                    Text("Device clock: \(Theme.formatMinutes(currentDeviceMinutesFromMidnight))")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(palette.primary)
+                }
                 
                 HStack(spacing: 10) {
                     TimePickerCardButton(
@@ -726,6 +765,33 @@ public struct RuleSetupView: View {
                 }
             }
             .padding(.top, 4)
+            
+            // Live Active-Now vs Scheduled Preview Banner
+            if startTimeMinutes != endTimeMinutes {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: isActiveRightNow ? "lock.fill" : "clock.badge.checkmark.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(isActiveRightNow ? palette.alertWarningText : palette.alertSuccessText)
+                        .padding(.top, 1)
+                    
+                    Text(
+                        isActiveRightNow
+                        ? "Active Now: Because \(Theme.formatMinutes(currentDeviceMinutesFromMidnight)) is inside this window, saving will immediately activate and lock editing & deletion until \(Theme.formatMinutes(endTimeMinutes))."
+                        : "Scheduled Daily: Runs from \(Theme.formatMinutes(startTimeMinutes)) to \(Theme.formatMinutes(endTimeMinutes)). Editing & deletion will automatically lock once \(Theme.formatMinutes(startTimeMinutes)) arrives."
+                    )
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(isActiveRightNow ? palette.alertWarningText : palette.alertSuccessText)
+                    .lineSpacing(2)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(isActiveRightNow ? palette.alertWarningBg : palette.alertSuccessBg)
+                .cornerRadius(12)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(isActiveRightNow ? palette.alertWarningBorder : palette.alertSuccessBorder, lineWidth: 1)
+                )
+            }
         }
     }
     
@@ -1046,20 +1112,37 @@ struct TimeWheelPickerModal: View {
     let onConfirm: (Int) -> Void
     @State private var selectedDate: Date
     
+    /// Anchors hour & minute to TODAY's date in `Calendar.current` (preventing Year-0001 LMT timezone shifts).
+    static func dateAnchoredToday(minutesFromMidnight: Int, referenceDate: Date = Date()) -> Date {
+        let clamped = ((minutesFromMidnight % 1440) + 1440) % 1440
+        let h = clamped / 60
+        let m = clamped % 60
+        return Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: referenceDate) ?? referenceDate
+    }
+    
     init(title: String, initialMinutes: Int, onConfirm: @escaping (Int) -> Void) {
         self.title = title
         self.onConfirm = onConfirm
-        let comps = DateComponents(hour: initialMinutes / 60, minute: initialMinutes % 60)
-        _selectedDate = State(initialValue: Calendar.current.date(from: comps) ?? Date())
+        _selectedDate = State(initialValue: Self.dateAnchoredToday(minutesFromMidnight: initialMinutes))
+    }
+    
+    private var nowMinutes: Int {
+        let cal = Calendar.current
+        let now = Date()
+        return cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
     }
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
+                Text("Current device time: \(Theme.formatMinutes(nowMinutes))")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(palette.textSecondary)
+                
                 DatePicker("", selection: $selectedDate, displayedComponents: .hourAndMinute)
                     .datePickerStyle(.wheel)
                     .labelsHidden()
-                    .padding()
+                    .padding(.horizontal)
                 
                 Button(action: {
                     let comps = Calendar.current.dateComponents([.hour, .minute], from: selectedDate)
@@ -1074,7 +1157,7 @@ struct TimeWheelPickerModal: View {
                 
                 Spacer()
             }
-            .padding(.top, 16)
+            .padding(.top, 14)
             .background(palette.background.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Compact Schedule Row & Details Modal with Anti-Tamper Lock matching Spec Section 4
+/// Compact Schedule Row & Details Modal with Anti-Tamper Lock matching Android v1.0.4 `DashboardScreen.kt`
 public struct CompactScheduleRow: View {
     @Environment(\.mtmPalette) private var palette
     public let schedule: MakeTheMostSchedule
@@ -38,45 +38,58 @@ public struct CompactScheduleRow: View {
                     .cornerRadius(6)
                 }
                 
-                Text(timeWindowFormatted)
-                    .font(.system(size: 13.5, weight: .medium))
+                Text("\(timeWindowFormatted) • \(schedule.challengeCategory.displayName)")
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundColor(palette.textSecondary)
                     .lineLimit(1)
             }
             
             Spacer()
             
-            // Edit & Delete Icon Buttons with Anti-Tamper Lock when inside active window
+            // Anti-Tamper Lock matching Android DashboardScreen.kt 1:1:
+            // - When active (`isLocked`): shows "Locked • View" amber pill and hides Delete completely
+            // - When outside active window (`!isLocked`): shows "Edit" emerald pill + Delete button
             HStack(spacing: 8) {
-                Button(action: onEdit) {
-                    Image(systemName: isLocked ? "lock.fill" : "pencil")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(isLocked ? palette.textMuted.opacity(0.5) : palette.alertSuccessText)
-                        .frame(width: 32, height: 32)
-                        .background(isLocked ? palette.card : palette.alertSuccessBg)
-                        .cornerRadius(8)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(isLocked ? palette.border : palette.alertSuccessBorder, lineWidth: 1)
-                        )
+                Button(action: {
+                    if isLocked {
+                        onClick()
+                    } else {
+                        onEdit()
+                    }
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: isLocked ? "lock.fill" : "pencil")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(isLocked ? "Locked • View" : "Edit")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(isLocked ? palette.alertWarningText : palette.alertSuccessText)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(isLocked ? palette.alertWarningBg : palette.alertSuccessBg)
+                    .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(isLocked ? palette.alertWarningBorder : palette.alertSuccessBorder, lineWidth: 1)
+                    )
                 }
                 .buttonStyle(.plain)
-                .disabled(isLocked)
                 
-                Button(action: onDelete) {
-                    Image(systemName: "trash.fill")
-                        .font(.system(size: 13))
-                        .foregroundColor(isLocked ? palette.textMuted.opacity(0.4) : palette.alertErrorText)
-                        .frame(width: 32, height: 32)
-                        .background(isLocked ? palette.card : palette.alertErrorBg)
-                        .cornerRadius(8)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(isLocked ? palette.border : palette.alertErrorBorder, lineWidth: 1)
-                        )
+                if !isLocked {
+                    Button(action: onDelete) {
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 13))
+                            .foregroundColor(palette.alertErrorText)
+                            .frame(width: 30, height: 30)
+                            .background(palette.alertErrorBg)
+                            .cornerRadius(8)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(palette.alertErrorBorder, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .disabled(isLocked)
             }
         }
         .padding(.horizontal, 16)
@@ -101,8 +114,11 @@ public struct ScheduleDetailsModal: View {
     public let schedule: MakeTheMostSchedule
     public let onEditSchedule: () -> Void
     
+    @State private var now: Date = Date()
+    private let ticker = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+    
     private var isLocked: Bool {
-        !ScheduleEvaluator.canEditScheduleSettings(schedule: schedule)
+        !ScheduleEvaluator.canEditScheduleSettings(schedule: schedule, now: now)
     }
     
     private var timeWindowFormatted: String {
@@ -258,8 +274,12 @@ public struct ScheduleDetailsModal: View {
                             )
                     } else {
                         Button(action: {
-                            dismiss()
-                            onEditSchedule()
+                            if ScheduleEvaluator.canEditScheduleSettings(schedule: schedule, now: Date()) {
+                                dismiss()
+                                onEditSchedule()
+                            } else {
+                                now = Date()
+                            }
                         }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "pencil")
@@ -281,6 +301,8 @@ public struct ScheduleDetailsModal: View {
                         .foregroundColor(palette.primary)
                 }
             }
+            .onAppear { now = Date() }
+            .onReceive(ticker) { tick in now = tick }
         }
     }
 }
