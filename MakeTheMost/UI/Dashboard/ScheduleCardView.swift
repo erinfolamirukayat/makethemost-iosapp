@@ -15,31 +15,14 @@ public struct CompactScheduleRow: View {
     
     public var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Text(schedule.name)
-                        .font(.system(size: 16.5, weight: .bold))
-                        .foregroundColor(palette.textPrimary)
-                        .lineLimit(1)
-                    
-                    // Status Badge: "Active Now" (Amber lock icon) or "Scheduled" (Emerald)
-                    HStack(spacing: 3) {
-                        if isLocked {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 9.5, weight: .bold))
-                        }
-                        Text(isLocked ? "Active Now" : "Scheduled")
-                            .font(.system(size: 10, weight: .heavy))
-                    }
-                    .foregroundColor(isLocked ? palette.alertWarningText : palette.alertSuccessText)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(isLocked ? palette.alertWarningBg : palette.alertSuccessBg)
-                    .cornerRadius(6)
-                }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(schedule.name)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(palette.textPrimary)
+                    .lineLimit(1)
                 
                 Text("\(timeWindowFormatted) • \(schedule.challengeCategory.displayName)")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundColor(palette.textSecondary)
                     .lineLimit(1)
             }
