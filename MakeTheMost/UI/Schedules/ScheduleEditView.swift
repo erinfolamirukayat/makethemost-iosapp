@@ -39,6 +39,8 @@ public struct RuleSetupView: View {
     @State private var showAddCustomUrlSheet: Bool = false
     @State private var showReplacementSearchSheet: Bool = false
     @State private var showAddCustomCardSheet: Bool = false
+    @State private var showShortcutsSetupSheet: Bool = false
+    @State private var didOpenShortcutsInWizard: Bool = false
     @State private var editingTimePicker: ActiveTimePickerType? = nil
     
     private enum ActiveTimePickerType: Identifiable {
@@ -106,6 +108,18 @@ public struct RuleSetupView: View {
     
     private var totalSelectedAppsAndWebsites: Int {
         selectedTargets.count + familyPickerTokenCount
+    }
+    
+    private var selectedAppsSummaryForShortcuts: String? {
+        let namedApps = selectedTargets.filter { !$0.isUrl }.map { PresetCatalog.cleanAppLabel($0.displayName) }
+        if !namedApps.isEmpty {
+            return namedApps.joined(separator: ", ")
+        }
+        let nativeAppCount = screenTimeManager.activitySelection.applicationTokens.count
+        if nativeAppCount > 0 {
+            return "your \(nativeAppCount) selected \(nativeAppCount == 1 ? "app" : "apps")"
+        }
+        return nil
     }
     
     private var isNextButtonEnabled: Bool {
@@ -290,6 +304,14 @@ public struct RuleSetupView: View {
                     defaultSelectedCards = updated
                 }
             }
+        }
+        .sheet(isPresented: $showShortcutsSetupSheet) {
+            ShortcutsSetupGuideView(
+                selectedAppsSummary: selectedAppsSummaryForShortcuts,
+                onOpenedShortcuts: {
+                    didOpenShortcutsInWizard = true
+                }
+            )
         }
         .sheet(item: $editingTimePicker) { pickerType in
             TimeWheelPickerModal(
@@ -576,6 +598,58 @@ public struct RuleSetupView: View {
                             .font(.system(size: 12))
                             .foregroundColor(palette.warning)
                     }
+                    
+                    // Embedded In-Wizard Apple Shortcuts Setup for Automatic 0-Tap 5s Redirection
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label("0-Tap Auto-Swap (Optional)", systemImage: "bolt.horizontal.circle.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(palette.textPrimary)
+                            
+                            Spacer()
+                            
+                            if didOpenShortcutsInWizard {
+                                Text("✓ Opened")
+                                    .font(.system(size: 10.5, weight: .heavy))
+                                    .foregroundColor(palette.alertSuccessText)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(palette.alertSuccessBg)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        
+                        Text("Want iOS to automatically show the 5s Redirection screen and launch your replacement app with zero taps? Add \(selectedAppsSummaryForShortcuts ?? "your distracting apps") to MakeTheMost's Shortcut right now before continuing.")
+                            .font(.system(size: 12))
+                            .foregroundColor(palette.textSecondary)
+                            .lineSpacing(2)
+                        
+                        Button(action: { showShortcutsSetupSheet = true }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.stack.3d.up.fill")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                Text(didOpenShortcutsInWizard ? "Open Apple Shortcuts Again ↗" : "Add Apps to Apple Shortcuts ↗")
+                                    .font(.system(size: 12.5, weight: .heavy))
+                            }
+                            .foregroundColor(palette.primary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(palette.card)
+                            .cornerRadius(10)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(palette.primary.opacity(0.6), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(12)
+                    .background(palette.background.opacity(palette.isDark ? 0.45 : 0.7))
+                    .cornerRadius(12)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
                 }
             }
             .padding(16)
