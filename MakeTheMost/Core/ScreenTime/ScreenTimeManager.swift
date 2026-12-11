@@ -188,22 +188,21 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
            let card = schedule?.defaultMotivationCards.randomElement() {
             shieldConfig = SharedShieldConfig(
                 title: "Make The Most of this time",
-                scriptureText: card,
+                scriptureText: "\"\(card)\"\nPause and do this restorative habit instead.",
                 scriptureReference: schedule?.name ?? "Motivation Card",
-                swapAppButtonTitle: "I'll Focus Now",
+                swapAppButtonTitle: "I'll Do This Now",
                 swapAppUrlScheme: "\(AppGroupConstants.appUrlScheme)://redirect",
-                challengeButtonTitle: "Bypass Challenge"
+                challengeButtonTitle: "Bypass via \(schedule?.challengeCategory.displayName ?? "Challenge")"
             )
         } else {
-            let randomPrompt = NkjvScriptureLibrary.randomPrompt(difficulty: .easy)
             let swapLabel = schedule?.swapAppLabel ?? "YouVersion Bible"
             shieldConfig = SharedShieldConfig(
-                title: "MakeTheMost",
-                scriptureText: randomPrompt.text,
-                scriptureReference: randomPrompt.reference,
-                swapAppButtonTitle: "Swap to \(swapLabel)",
+                title: "Habit Redirection",
+                scriptureText: "MakeTheMost is redirecting you to \(swapLabel) to help you stay more productive and purposeful.",
+                scriptureReference: schedule?.name ?? "Habit Redirection",
+                swapAppButtonTitle: "Open \(swapLabel)",
                 swapAppUrlScheme: schedule?.swapAppUrl ?? AppGroupConstants.defaultSwapAppUrl,
-                challengeButtonTitle: "Bypass Challenge"
+                challengeButtonTitle: "Bypass via \(schedule?.challengeCategory.displayName ?? "Challenge")"
             )
         }
         AppGroupStorage.shared.updateShieldConfig(shieldConfig)

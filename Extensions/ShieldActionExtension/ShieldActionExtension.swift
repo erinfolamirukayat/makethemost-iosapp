@@ -2,8 +2,10 @@ import Foundation
 import ManagedSettings
 import UserNotifications
 
-/// Handles user button taps on the system Screen Time shield and dispatches an instant
-/// local notification + App Group deep-link state into MakeTheMost's Redirection or Single-Tap Challenge screen.
+/// Handles user button taps on the system Screen Time shield:
+/// - Motivation Card primary button ("I'll Do This Now"): closes the blocked app immediately.
+/// - Direct App Swap primary button ("Open <App>"): transitions into MakeTheMost to launch the replacement app.
+/// - Secondary button ("Bypass via ..."): transitions straight into ChallengeScreen on a single tap.
 public class ShieldActionExtension: ShieldActionDelegate {
     
     public override func handle(
@@ -30,24 +32,46 @@ public class ShieldActionExtension: ShieldActionDelegate {
         handleAction(action: action, completionHandler: completionHandler)
     }
     
+    private func isScheduleActiveNow(_ schedule: MakeTheMostSchedule) -> Bool {
+        guard schedule.isEnabled else { return false }
+        let cal = Calendar.current
+        let now = Date()
+        let weekday = cal.component(.weekday, from: now)
+        guard schedule.activeDaysOfWeek.contains(weekday) else { return false }
+        let mins = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
+        if schedule.startTimeMinutes <= schedule.endTimeMinutes {
+            return mins >= schedule.startTimeMinutes && mins < schedule.endTimeMinutes
+        } else {
+            return mins >= schedule.startTimeMinutes || mins < schedule.endTimeMinutes
+        }
+    }
+    
     private func handleAction(
         action: ShieldAction,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
         let storage = AppGroupStorage.shared
         storage.recordVerifiedInterceptionDay()
-        let config = storage.loadShieldConfig()
+        let schedules = storage.loadSchedules()
+        let activeSchedule = schedules.first(where: { isScheduleActiveNow($0) }) ?? schedules.first
         
         switch action {
         case .primaryButtonPressed:
-            // Primary Button: App Swap / Mindful Redirection Notice
-            storage.pendingExtensionDestination = "redirect"
-            dispatchTransitionNotification(
-                title: "MakeTheMost Habit Redirection",
-                body: "Tap to \(config.swapAppButtonTitle.lowercased()).",
-                destination: "redirect"
-            )
-            completionHandler(.close)
+            if activeSchedule?.defaultAction == .motivationCard {
+                // Motivation Card was already displayed directly on the Screen Time shield;
+                // tapping "I'll Do This Now" simply closes the distracting app!
+                completionHandler(.close)
+            } else {
+                // Direct App Swap: route into MakeTheMost to launch the replacement app (or missing-app fallback)
+                let label = activeSchedule?.swapAppLabel ?? "Replacement App"
+                storage.pendingExtensionDestination = "intercept-card"
+                dispatchTransitionNotification(
+                    title: "Open \(label)",
+                    body: "Tap to switch straight into \(label).",
+                    destination: "intercept-card"
+                )
+                completionHandler(.close)
+            }
             
         case .secondaryButtonPressed:
             // Secondary Button: Direct Single-Tap 15-Minute Bypass Challenge
