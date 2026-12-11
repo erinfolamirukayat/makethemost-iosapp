@@ -1,4 +1,5 @@
 import SwiftUI
+import FamilyControls
 
 /// Compact Schedule Row & Details Modal with Anti-Tamper Lock matching Android v1.0.4 `DashboardScreen.kt`
 public struct CompactScheduleRow: View {
@@ -104,6 +105,18 @@ public struct ScheduleDetailsModal: View {
         !ScheduleEvaluator.canEditScheduleSettings(schedule: schedule, now: now)
     }
     
+    private var decodedNativeCounts: (apps: Int, categories: Int) {
+        guard let data = schedule.selectionTokenData,
+              let sel = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) else {
+            return (0, 0)
+        }
+        return (sel.applicationTokens.count, sel.categoryTokens.count)
+    }
+    
+    private var totalBlockedCount: Int {
+        schedule.targetConfigs.count + decodedNativeCounts.apps + decodedNativeCounts.categories
+    }
+    
     private var timeWindowFormatted: String {
         "\(Theme.formatMinutes(schedule.startTimeMinutes)) – \(Theme.formatMinutes(schedule.endTimeMinutes))"
     }
@@ -137,13 +150,42 @@ public struct ScheduleDetailsModal: View {
                     
                     // 1. Blocked Items
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("BLOCKED APPS & WEBSITES (\(schedule.targetConfigs.count))")
+                        Text("BLOCKED APPS & WEBSITES (\(totalBlockedCount))")
                             .font(.system(size: 11, weight: .heavy))
                             .foregroundColor(palette.primary)
                             .tracking(0.5)
                         
-                        if schedule.targetConfigs.isEmpty {
-                            Text("Screen Time selected apps & categories shielded.")
+                        if decodedNativeCounts.apps + decodedNativeCounts.categories > 0 {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(decodedNativeCounts.apps) App(s), \(decodedNativeCounts.categories) Categor(ies)")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundColor(palette.textPrimary)
+                                    Text("Apple Screen Time Shielded Apps")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(palette.textSecondary)
+                                }
+                                Spacer()
+                                Text("App")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(palette.alertSuccessText)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(palette.alertSuccessBg)
+                                    .cornerRadius(6)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(palette.chipBackground)
+                            .cornerRadius(10)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(palette.chipBorder, lineWidth: 1)
+                            )
+                        }
+                        
+                        if schedule.targetConfigs.isEmpty && (decodedNativeCounts.apps + decodedNativeCounts.categories == 0) {
+                            Text("No specific apps or websites selected.")
                                 .font(.system(size: 13))
                                 .foregroundColor(palette.textSecondary)
                         } else {

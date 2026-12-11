@@ -305,50 +305,73 @@ public struct RuleSetupView: View {
         }
     }
     
-    // MARK: - Step 1 of 5: Select Distracting Apps
+    // MARK: - Step 1 of 5: Select Distracting Apps (Single Field Matching Android 1:1)
     
     private var step1SelectAppsView: some View {
         let selectedApps = selectedTargets.filter { !$0.isUrl }
-        let totalAppsBadgeCount = selectedApps.count + familyPickerTokenCount
+        let appTokenCount = screenTimeManager.activitySelection.applicationTokens.count
+        let categoryTokenCount = screenTimeManager.activitySelection.categoryTokens.count
+        let totalNativeSelected = appTokenCount + categoryTokenCount
         let combinedApps = (PresetCatalog.top10DistractingApps + selectedApps)
             .reduce(into: [InterceptionTargetConfig]()) { acc, item in
                 if !acc.contains(where: { $0.identifier == item.identifier }) {
                     acc.append(item)
                 }
             }
-        let dropdownLabel = selectedApps.isEmpty
-            ? "Quick-Select Popular Distracting Apps"
+        let simDropdownLabel = selectedApps.isEmpty
+            ? "Select Distracting Apps & Games"
             : selectedApps.map { PresetCatalog.cleanAppLabel($0.displayName) }.joined(separator: ", ")
+        
+        let devicePickerLabel: String = {
+            if totalNativeSelected == 0 {
+                return "Select Distracting Apps & Games"
+            }
+            var parts: [String] = []
+            if appTokenCount > 0 {
+                parts.append("\(appTokenCount) \(appTokenCount == 1 ? "app" : "apps")")
+            }
+            if categoryTokenCount > 0 {
+                parts.append("\(categoryTokenCount) \(categoryTokenCount == 1 ? "category" : "categories")")
+            }
+            return parts.joined(separator: ", ")
+        }()
         
         return VStack(alignment: .leading, spacing: 14) {
             Text("Which apps distract you most?")
                 .font(.system(size: 24, weight: .heavy))
                 .foregroundColor(palette.textPrimary)
             
-            Text("Pick the apps and categories you want to shield during focus periods.")
+            Text("Pick the apps and games you want to intercept during focus periods.")
                 .font(.system(size: 14))
                 .foregroundColor(palette.textSecondary)
                 .lineSpacing(3)
             
-            // Native Screen Time FamilyActivityPicker Card with Selected Count Badge
+            #if targetEnvironment(simulator)
+            // Simulator (Appetize.io): Single field showing Top 10 popular apps + "🔍 Search more apps..." as 11th entry
+            // (iOS Simulator has 0 installed App Store apps and stubs Apple's FamilyActivityPicker daemon)
+            MultiSelectDropdownBox(
+                label: simDropdownLabel,
+                badgeText: "\(selectedApps.count) selected",
+                items: combinedApps,
+                isItemSelected: { item in selectedTargets.contains(where: { $0.identifier == item.identifier }) },
+                itemLabel: { PresetCatalog.cleanAppLabel($0.displayName) },
+                onToggleItem: toggleTarget,
+                actionItemLabel: "🔍 Search more apps...",
+                onActionItemClick: { showAppSearchSheet = true }
+            )
+            #else
+            // Physical iPhone: Single field opening Apple's Screen Time FamilyActivityPicker
+            // (Apple requires selection via FamilyActivityPicker to issue real ApplicationTokens & list installed apps)
             Button(action: { showFamilyPickerSheet = true }) {
-                HStack(spacing: 12) {
-                    Image(systemName: "apps.iphone")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(palette.primary)
-                    
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Select Installed Device Apps")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(palette.textPrimary)
-                        Text("Apple Screen Time App & Category Picker")
-                            .font(.system(size: 12))
-                            .foregroundColor(palette.textSecondary)
-                    }
+                HStack(spacing: 8) {
+                    Text(devicePickerLabel)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(palette.textPrimary)
+                        .lineLimit(1)
                     
                     Spacer()
                     
-                    Text("\(totalAppsBadgeCount) selected")
+                    Text("\(totalNativeSelected) selected")
                         .font(.system(size: 12, weight: .heavy))
                         .foregroundColor(palette.isDark ? palette.primary : Color(hex: 0x065F46))
                         .padding(.horizontal, 10)
@@ -358,25 +381,24 @@ public struct RuleSetupView: View {
                         .overlay(
                             Capsule().stroke(palette.alertSuccessBorder, lineWidth: 1)
                         )
+                    
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(palette.textPrimary)
                 }
-                .padding(16)
-                .frostedCardStyle()
+                .padding(.horizontal, 18)
+                .padding(.vertical, 15)
+                .background(palette.card)
+                .cornerRadius(16)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(palette.border, lineWidth: 1.5)
+                )
             }
             .buttonStyle(.plain)
+            #endif
             
-            // Quick-Select Preset Distracting Apps Dropdown
-            MultiSelectDropdownBox(
-                label: dropdownLabel,
-                badgeText: "\(selectedApps.count) selected",
-                items: combinedApps,
-                isItemSelected: { item in selectedTargets.contains(where: { $0.identifier == item.identifier }) },
-                itemLabel: { PresetCatalog.cleanAppLabel($0.displayName) },
-                onToggleItem: toggleTarget,
-                actionItemLabel: "🔍 Search more apps...",
-                onActionItemClick: { showAppSearchSheet = true }
-            )
-            
-            Text("Tip: You can select zero apps here if you only want to block websites in Step 2.")
+            Text("Tip: You can select zero apps if you only want to block website URLs in the next step.")
                 .font(.system(size: 12))
                 .foregroundColor(palette.textSecondary)
                 .lineSpacing(3)
