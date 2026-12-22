@@ -47,6 +47,8 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             managedStore.shield.applications = nil
             managedStore.shield.applicationCategories = nil
             managedStore.shield.webDomains = nil
+            managedStore.shield.webDomainCategories = nil
+            managedStore.webContent.blockedByFilter = nil
         }
     }
     
@@ -58,15 +60,33 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
                 .map { WebDomain(domain: $0.identifier) }
         )
         
-        if let selection = storage.loadFamilyActivitySelection() {
+        let decodedScheduleSelection: FamilyActivitySelection? = {
+            guard let data = activeSchedule?.selectionTokenData else { return nil }
+            return try? JSONDecoder().decode(FamilyActivitySelection.self, from: data)
+        }()
+        let resolvedSelection = decodedScheduleSelection ?? storage.loadFamilyActivitySelection()
+        
+        if let selection = resolvedSelection {
             managedStore.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
-            managedStore.shield.applicationCategories = selection.categoryTokens.isEmpty
-                ? nil
-                : ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens)
-            let mergedDomains = selection.webDomainTokens.union(customDomains)
-            managedStore.shield.webDomains = mergedDomains.isEmpty ? nil : mergedDomains
-        } else if !customDomains.isEmpty {
-            managedStore.shield.webDomains = customDomains
+            if selection.categoryTokens.isEmpty {
+                managedStore.shield.applicationCategories = nil
+                managedStore.shield.webDomainCategories = nil
+            } else {
+                managedStore.shield.applicationCategories = .specific(selection.categoryTokens)
+                managedStore.shield.webDomainCategories = .specific(selection.categoryTokens)
+            }
+            managedStore.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
+        } else {
+            managedStore.shield.applications = nil
+            managedStore.shield.applicationCategories = nil
+            managedStore.shield.webDomains = nil
+            managedStore.shield.webDomainCategories = nil
+        }
+        
+        if customDomains.isEmpty {
+            managedStore.webContent.blockedByFilter = nil
+        } else {
+            managedStore.webContent.blockedByFilter = .specific(customDomains)
         }
     }
     

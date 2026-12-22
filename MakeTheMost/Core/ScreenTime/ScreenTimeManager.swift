@@ -167,6 +167,16 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
     ) {
         let schedule = activeSchedule ?? AppGroupStorage.shared.loadSchedules().first
         
+        // Resolve per-schedule FamilyActivitySelection tokens if present, falling back to current selection
+        let effectiveSelection: FamilyActivitySelection = {
+            if let data = schedule?.selectionTokenData,
+               let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data),
+               (!decoded.applicationTokens.isEmpty || !decoded.categoryTokens.isEmpty || !decoded.webDomainTokens.isEmpty) {
+                return decoded
+            }
+            return activitySelection
+        }()
+        
         // Build custom web domain set from schedule's URL targets
         let customDomains: Set<WebDomain> = Set(
             (schedule?.targetConfigs ?? [])
@@ -175,9 +185,9 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         )
         
         #if !targetEnvironment(simulator)
-        guard !activitySelection.applicationTokens.isEmpty ||
-              !activitySelection.categoryTokens.isEmpty ||
-              !activitySelection.webDomainTokens.isEmpty ||
+        guard !effectiveSelection.applicationTokens.isEmpty ||
+              !effectiveSelection.categoryTokens.isEmpty ||
+              !effectiveSelection.webDomainTokens.isEmpty ||
               !customDomains.isEmpty else {
             return
         }
@@ -209,20 +219,33 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         
         #if !targetEnvironment(simulator)
         if shieldApplications {
-            managedStore.shield.applications = activitySelection.applicationTokens.isEmpty ? nil : activitySelection.applicationTokens
-            managedStore.shield.applicationCategories = activitySelection.categoryTokens.isEmpty
-                ? nil
-                : ShieldSettings.ActivityCategoryPolicy.specific(activitySelection.categoryTokens)
+            managedStore.shield.applications = effectiveSelection.applicationTokens.isEmpty ? nil : effectiveSelection.applicationTokens
+            if effectiveSelection.categoryTokens.isEmpty {
+                managedStore.shield.applicationCategories = nil
+            } else {
+                managedStore.shield.applicationCategories = .specific(effectiveSelection.categoryTokens)
+            }
         } else {
             managedStore.shield.applications = nil
             managedStore.shield.applicationCategories = nil
         }
         
         if shieldWebDomains {
-            let combinedWebDomains = activitySelection.webDomainTokens.union(customDomains)
-            managedStore.shield.webDomains = combinedWebDomains.isEmpty ? nil : combinedWebDomains
+            managedStore.shield.webDomains = effectiveSelection.webDomainTokens.isEmpty ? nil : effectiveSelection.webDomainTokens
+            if effectiveSelection.categoryTokens.isEmpty {
+                managedStore.shield.webDomainCategories = nil
+            } else {
+                managedStore.shield.webDomainCategories = .specific(effectiveSelection.categoryTokens)
+            }
+            if customDomains.isEmpty {
+                managedStore.webContent.blockedByFilter = nil
+            } else {
+                managedStore.webContent.blockedByFilter = .specific(customDomains)
+            }
         } else {
             managedStore.shield.webDomains = nil
+            managedStore.shield.webDomainCategories = nil
+            managedStore.webContent.blockedByFilter = nil
         }
         #endif
         
@@ -236,6 +259,8 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         managedStore.shield.applications = nil
         managedStore.shield.applicationCategories = nil
         managedStore.shield.webDomains = nil
+        managedStore.shield.webDomainCategories = nil
+        managedStore.webContent.blockedByFilter = nil
         #endif
         
         DispatchQueue.main.async {

@@ -19,3 +19,13 @@ xcuserdata/
 
 builds/
 
+# Code Signing & Secret Keys (Never commit to Git!)
+*.p8
+*.p12
+*.cer
+*.crt
+*.key
+*.pem
+*.mobileprovision
+
+
