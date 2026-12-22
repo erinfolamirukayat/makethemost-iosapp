@@ -61,3 +61,30 @@ workflows:
           echo "Packaged MakeTheMost-Simulator.zip successfully!"
     artifacts:
       - MakeTheMost-Simulator.zip
+
+  ios-device-development:
+    name: MakeTheMost Physical iPhone (.ipa)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: MakeTheMost
+    environment:
+      ios_signing:
+        distribution_type: development
+        bundle_identifier: com.makethemost.app
+      xcode: latest
+      vars:
+        XCODE_PROJECT: "MakeTheMost.xcodeproj"
+        XCODE_SCHEME: "MakeTheMost"
+    scripts:
+      - name: Set up code signing settings on Xcode project
+        script: |
+          xcode-project use-profiles
+      - name: Build signed .ipa for physical iPhone
+        script: |
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
