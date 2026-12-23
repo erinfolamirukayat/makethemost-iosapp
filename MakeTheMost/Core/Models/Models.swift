@@ -652,7 +652,12 @@ public enum PresetCatalog {
         ReplacementAppOption(scheme: "headspace://", label: "Headspace"),
         ReplacementAppOption(scheme: "strava://", label: "Strava"),
         ReplacementAppOption(scheme: "nikerunclub://", label: "Nike Run Club"),
-        ReplacementAppOption(scheme: "chatgpt://", label: "ChatGPT")
+        ReplacementAppOption(scheme: "chatgpt://", label: "ChatGPT"),
+        ReplacementAppOption(scheme: "claude://", label: "Claude"),
+        ReplacementAppOption(scheme: "evernote://", label: "Evernote"),
+        ReplacementAppOption(scheme: "asana://", label: "Asana"),
+        ReplacementAppOption(scheme: "babbel://", label: "Babbel"),
+        ReplacementAppOption(scheme: "spotify://", label: "Spotify")
     ]).reduce(into: [ReplacementAppOption]()) { acc, opt in
         if !acc.contains(where: { $0.scheme == opt.scheme }) {
             acc.append(opt)

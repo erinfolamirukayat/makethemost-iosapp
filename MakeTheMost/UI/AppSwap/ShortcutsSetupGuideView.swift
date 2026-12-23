@@ -107,6 +107,10 @@ public struct ShortcutsSetupGuideView: View {
             .navigationTitle("0-Tap Auto-Swap")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Skip for Now") { dismiss() }
+                        .foregroundColor(palette.textSecondary)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                         .fontWeight(.bold)

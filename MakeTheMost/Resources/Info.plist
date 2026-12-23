@@ -86,6 +86,11 @@
         <string>strava</string>
         <string>nikerunclub</string>
         <string>chatgpt</string>
+        <string>claude</string>
+        <string>evernote</string>
+        <string>asana</string>
+        <string>babbel</string>
+        <string>spotify</string>
     </array>
     <key>UIApplicationSceneManifest</key>
     <dict>

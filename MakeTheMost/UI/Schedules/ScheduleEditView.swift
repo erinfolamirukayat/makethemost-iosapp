@@ -33,8 +33,8 @@ public struct RuleSetupView: View {
     @State private var localActivitySelection: FamilyActivitySelection
     @State private var selectedTargets: [InterceptionTargetConfig]
     
-    // Step 3: Redirection & Positive Alternatives
-    @State private var defaultAction: InterceptionAction
+    // Step 3: Redirection & Positive Alternatives (`nil` on new schedule until user actively chooses)
+    @State private var defaultAction: InterceptionAction?
     @State private var defaultReplacementApps: [PresetCatalog.ReplacementAppOption]
     @State private var defaultSelectedCards: [String]
     
@@ -54,10 +54,7 @@ public struct RuleSetupView: View {
     @State private var showReplacementSearchSheet: Bool = false
     @State private var showAddCustomCardSheet: Bool = false
     @State private var showShortcutsSetupSheet: Bool = false
-    @State private var showShortcutsReminderAlert: Bool = false
-    @State private var advanceToStep4AfterShortcutsSheet: Bool = false
     @State private var didOpenShortcutsInWizard: Bool = false
-    @State private var skippedShortcutsInWizard: Bool = false
     @State private var editingTimePicker: ActiveTimePickerType? = nil
     
     private enum ActiveTimePickerType: Identifiable {
@@ -84,7 +81,7 @@ public struct RuleSetupView: View {
         self.onCancel = onCancel
         
         _selectedTargets = State(initialValue: existingSchedule?.targetConfigs ?? [])
-        _defaultAction = State(initialValue: existingSchedule?.defaultAction ?? .directAppSwap)
+        _defaultAction = State(initialValue: existingSchedule?.defaultAction)
         
         if let existing = existingSchedule {
             if let tokenData = existing.selectionTokenData,
@@ -154,7 +151,8 @@ public struct RuleSetupView: View {
         case 2:
             return totalSelectedAppsAndWebsites > 0
         case 3:
-            return defaultAction == .directAppSwap
+            guard let chosenAction = defaultAction else { return false }
+            return chosenAction == .directAppSwap
                 ? !defaultReplacementApps.isEmpty
                 : !defaultSelectedCards.isEmpty
         case 4:
@@ -330,37 +328,13 @@ public struct RuleSetupView: View {
                 }
             }
         }
-        .sheet(isPresented: $showShortcutsSetupSheet, onDismiss: {
-            if advanceToStep4AfterShortcutsSheet && didOpenShortcutsInWizard && currentStep == 3 {
-                advanceToStep4AfterShortcutsSheet = false
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    currentStep = 4
-                }
-            } else {
-                advanceToStep4AfterShortcutsSheet = false
-            }
-        }) {
+        .sheet(isPresented: $showShortcutsSetupSheet) {
             ShortcutsSetupGuideView(
                 selectedAppsSummary: selectedAppsSummaryForShortcuts,
                 onOpenedShortcuts: {
                     didOpenShortcutsInWizard = true
                 }
             )
-        }
-        .alert("Add Distracting Apps to Apple Shortcuts?", isPresented: $showShortcutsReminderAlert) {
-            Button("Add Apps to Apple Shortcuts ↗") {
-                advanceToStep4AfterShortcutsSheet = true
-                showShortcutsSetupSheet = true
-            }
-            Button("Skip — Use 2-Tap Screen Time Shield") {
-                skippedShortcutsInWizard = true
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    currentStep += 1
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Link \(selectedAppsSummaryForShortcuts ?? "your distracting apps") to MakeTheMost's Shortcut right now for automatic 0-tap redirection.\n\n(Without Shortcuts, Apple's Screen Time shield requires 2 taps to launch a replacement app.)")
         }
         .sheet(item: $editingTimePicker) { pickerType in
             TimeWheelPickerModal(
@@ -671,11 +645,15 @@ public struct RuleSetupView: View {
             
             Spacer().frame(height: 6)
             
-            // Option 1: Direct App Swap
+            // Option 1: Direct App Swap (Immediately presents Apple Shortcuts popup upon selection!)
             VStack(alignment: .leading, spacing: 14) {
                 Button(action: {
+                    let wasAlreadySwap = (defaultAction == .directAppSwap)
                     withAnimation(.easeInOut(duration: 0.2)) {
                         defaultAction = .directAppSwap
+                    }
+                    if !wasAlreadySwap {
+                        showShortcutsSetupSheet = true
                     }
                 }) {
                     HStack(alignment: .center, spacing: 12) {
@@ -996,15 +974,11 @@ public struct RuleSetupView: View {
     
     private func handleNextOrSave() {
         if currentStep < 5 {
-            // On Step 3 with Direct App Swap selected, ensure the user never misses adding apps to Apple Shortcuts!
-            if currentStep == 3 && defaultAction == .directAppSwap && !didOpenShortcutsInWizard && !skippedShortcutsInWizard {
-                showShortcutsReminderAlert = true
-                return
-            }
             withAnimation(.easeInOut(duration: 0.2)) {
                 currentStep += 1
             }
         } else {
+            let resolvedAction = defaultAction ?? .directAppSwap
             let finalPkg = defaultReplacementApps.isEmpty
                 ? "youversion://"
                 : defaultReplacementApps.map { $0.scheme }.joined(separator: "|")
@@ -1020,7 +994,7 @@ public struct RuleSetupView: View {
                     identifier: t.identifier,
                     displayName: t.displayName,
                     isUrl: t.isUrl,
-                    action: defaultAction,
+                    action: resolvedAction,
                     replacementPackageName: finalPkg,
                     replacementAppLabel: finalLbl,
                     motivationCards: finalCards
@@ -1038,7 +1012,7 @@ public struct RuleSetupView: View {
                 id: existingSchedule?.id ?? UUID().uuidString,
                 name: resolvedName,
                 applySameChoiceToAll: true,
-                defaultAction: defaultAction,
+                defaultAction: resolvedAction,
                 defaultReplacementPackage: finalPkg,
                 defaultReplacementLabel: finalLbl,
                 defaultMotivationCards: finalCards,
