@@ -599,26 +599,78 @@ public enum PresetCatalog {
         public var id: String { scheme }
         public let scheme: String
         public let label: String
+        
+        public init(scheme: String, label: String) {
+            self.scheme = scheme
+            self.label = label
+        }
     }
     
     public static let presetReplacementApps: [ReplacementAppOption] = [
         ReplacementAppOption(scheme: "youversion://", label: "YouVersion Bible"),
-        ReplacementAppOption(scheme: "kindle://", label: "Kindle"),
-        ReplacementAppOption(scheme: "duolingo://", label: "Duolingo"),
-        ReplacementAppOption(scheme: "mobilenotes://", label: "Notes"),
-        ReplacementAppOption(scheme: "logos://", label: "Logos Bible Study")
-    ]
-    
-    public static let allReplacementApps: [ReplacementAppOption] = (presetReplacementApps + [
-        ReplacementAppOption(scheme: "notion://", label: "Notion"),
+        ReplacementAppOption(scheme: "mobilenotes://", label: "Apple Notes"),
         ReplacementAppOption(scheme: "ibooks://", label: "Apple Books"),
         ReplacementAppOption(scheme: "x-apple-reminderkit://", label: "Apple Reminders"),
         ReplacementAppOption(scheme: "podcasts://", label: "Apple Podcasts"),
+        ReplacementAppOption(scheme: "calshow://", label: "Apple Calendar"),
+        ReplacementAppOption(scheme: "kindle://", label: "Kindle"),
+        ReplacementAppOption(scheme: "duolingo://", label: "Duolingo"),
+        ReplacementAppOption(scheme: "logos://", label: "Logos Bible Study"),
+        ReplacementAppOption(scheme: "notion://", label: "Notion")
+    ]
+    
+    public static let allReplacementApps: [ReplacementAppOption] = (presetReplacementApps + [
+        ReplacementAppOption(scheme: "music://", label: "Apple Music"),
+        ReplacementAppOption(scheme: "voicememos://", label: "Voice Memos"),
+        ReplacementAppOption(scheme: "shareddocuments://", label: "Apple Files"),
+        ReplacementAppOption(scheme: "freeform://", label: "Apple Freeform"),
+        ReplacementAppOption(scheme: "x-apple-health://", label: "Apple Health"),
+        ReplacementAppOption(scheme: "olivetree://", label: "Olive Tree Bible"),
+        ReplacementAppOption(scheme: "dwell://", label: "Dwell Audio Bible"),
+        ReplacementAppOption(scheme: "hallow://", label: "Hallow"),
+        ReplacementAppOption(scheme: "pray://", label: "Pray.com"),
+        ReplacementAppOption(scheme: "blb://", label: "Blue Letter Bible"),
+        ReplacementAppOption(scheme: "audible://", label: "Audible"),
+        ReplacementAppOption(scheme: "blinkist://", label: "Blinkist"),
+        ReplacementAppOption(scheme: "goodreads://", label: "Goodreads"),
+        ReplacementAppOption(scheme: "anki://", label: "Anki Flashcards"),
+        ReplacementAppOption(scheme: "quizlet://", label: "Quizlet"),
+        ReplacementAppOption(scheme: "khanacademy://", label: "Khan Academy"),
+        ReplacementAppOption(scheme: "coursera://", label: "Coursera"),
+        ReplacementAppOption(scheme: "medium://", label: "Medium"),
+        ReplacementAppOption(scheme: "substack://", label: "Substack"),
         ReplacementAppOption(scheme: "todoist://", label: "Todoist"),
         ReplacementAppOption(scheme: "obsidian://", label: "Obsidian"),
-        ReplacementAppOption(scheme: "anki://", label: "Anki Flashcards"),
-        ReplacementAppOption(scheme: "calm://", label: "Calm")
-    ]).sorted { $0.label.lowercased() < $1.label.lowercased() }
+        ReplacementAppOption(scheme: "goodnotes5://", label: "GoodNotes"),
+        ReplacementAppOption(scheme: "mstodo://", label: "Microsoft To Do"),
+        ReplacementAppOption(scheme: "onenote://", label: "Microsoft OneNote"),
+        ReplacementAppOption(scheme: "googledocs://", label: "Google Docs"),
+        ReplacementAppOption(scheme: "comgooglecalendar://", label: "Google Calendar"),
+        ReplacementAppOption(scheme: "forest://", label: "Forest"),
+        ReplacementAppOption(scheme: "trello://", label: "Trello"),
+        ReplacementAppOption(scheme: "calm://", label: "Calm"),
+        ReplacementAppOption(scheme: "headspace://", label: "Headspace"),
+        ReplacementAppOption(scheme: "strava://", label: "Strava"),
+        ReplacementAppOption(scheme: "nikerunclub://", label: "Nike Run Club"),
+        ReplacementAppOption(scheme: "chatgpt://", label: "ChatGPT")
+    ]).reduce(into: [ReplacementAppOption]()) { acc, opt in
+        if !acc.contains(where: { $0.scheme == opt.scheme }) {
+            acc.append(opt)
+        }
+    }.sorted { $0.label.lowercased() < $1.label.lowercased() }
+    
+    /// Filters replacement app options to ONLY apps actually installed on the device
+    /// (while keeping any already-selected option visible when editing an existing schedule).
+    public static func filterInstalledReplacementApps(
+        candidates: [ReplacementAppOption],
+        currentlySelected: [ReplacementAppOption] = [],
+        isSchemeInstalled: (String) -> Bool
+    ) -> [ReplacementAppOption] {
+        let selectedSchemes = Set(currentlySelected.map(\.scheme))
+        return candidates.filter { option in
+            selectedSchemes.contains(option.scheme) || isSchemeInstalled(option.scheme)
+        }
+    }
     
     public static func cleanAppLabel(_ raw: String) -> String {
         if let parenIdx = raw.range(of: " (") {

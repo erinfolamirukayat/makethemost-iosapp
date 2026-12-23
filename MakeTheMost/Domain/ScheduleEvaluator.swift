@@ -48,6 +48,14 @@ public enum ScheduleEvaluator {
         }
     }
     
+    /// Returns true only when at least one enabled schedule is currently inside its active time window.
+    public static func hasAnyActiveScheduleWindow(
+        schedules: [MakeTheMostSchedule],
+        now: Date = Date()
+    ) -> Bool {
+        schedules.contains { isScheduleCurrentlyActive(schedule: $0, now: now) }
+    }
+    
     /// Enforces the intentionality rule:
     /// Once the scheduled window sets in, settings and rules cannot be edited until the window ends.
     public static func canEditScheduleSettings(
@@ -57,36 +65,40 @@ public enum ScheduleEvaluator {
         !isScheduleCurrentlyActive(schedule: schedule, now: now)
     }
     
-    /// Evaluates overall interception status across all active schedules,
-    /// taking into account the 15-minute reward unshield window.
+    /// Evaluates overall interception status across all active schedules.
+    /// Crucial rule: If NO schedule is currently active, `inRewardWindow` is strictly `false`
+    /// (a 15-minute temporary unlock only applies while a schedule is actually active).
     public static func evaluateCurrentInterception(
         schedules: [MakeTheMostSchedule],
-        now: Date = Date()
+        now: Date = Date(),
+        storage: AppGroupStorage = .shared
     ) -> InterceptionDecision {
-        let storage = AppGroupStorage.shared
+        guard let activeSchedule = schedules.first(where: { isScheduleCurrentlyActive(schedule: $0, now: now) }) else {
+            return InterceptionDecision(
+                shouldShield: false,
+                matchedSchedule: nil,
+                inRewardWindow: false,
+                remainingRewardSeconds: 0
+            )
+        }
+        
         let isRewarded = storage.isRewardWindowActive()
         let remainingSeconds = storage.remainingRewardSeconds()
         
         if isRewarded {
             return InterceptionDecision(
                 shouldShield: false,
-                matchedSchedule: nil,
+                matchedSchedule: activeSchedule,
                 inRewardWindow: true,
                 remainingRewardSeconds: remainingSeconds
             )
         }
         
-        for schedule in schedules {
-            if isScheduleCurrentlyActive(schedule: schedule, now: now) {
-                return InterceptionDecision(
-                    shouldShield: true,
-                    matchedSchedule: schedule,
-                    inRewardWindow: false,
-                    remainingRewardSeconds: 0
-                )
-            }
-        }
-        
-        return InterceptionDecision(shouldShield: false)
+        return InterceptionDecision(
+            shouldShield: true,
+            matchedSchedule: activeSchedule,
+            inRewardWindow: false,
+            remainingRewardSeconds: 0
+        )
     }
 }

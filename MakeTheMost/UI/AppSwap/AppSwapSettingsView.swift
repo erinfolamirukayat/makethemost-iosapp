@@ -32,6 +32,13 @@ public struct InterceptFlowContainerView: View {
                     schedule: schedule,
                     matchedTargetName: matchedTargetName,
                     onCountdownFinished: {
+                        if !ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: appState.schedules) {
+                            ScreenTimeManager.shared.clearExpiredOrInactiveRewardWindow()
+                            ScreenTimeManager.shared.liftShields()
+                            appState.currentScreen = .dashboard
+                            appState.showToast("Schedule has ended — apps are already unlocked.")
+                            return
+                        }
                         if !cancelledForChallenge {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 showFinalInterceptCard = true
@@ -58,6 +65,14 @@ public struct InterceptFlowContainerView: View {
     
     private func startChallengeSingleTap() {
         cancelledForChallenge = true
+        // If the user left the Redirection screen open past the schedule end time, don't start a challenge or 15-min unlock!
+        guard ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: appState.schedules) else {
+            ScreenTimeManager.shared.clearExpiredOrInactiveRewardWindow()
+            ScreenTimeManager.shared.liftShields()
+            appState.currentScreen = .dashboard
+            appState.showToast("Schedule has ended — apps are already unlocked.")
+            return
+        }
         // Single-tap straight into ChallengeScreen without resetting back to Redirection!
         appState.currentScreen = .challenge(
             targetId: "ALL_APPS",

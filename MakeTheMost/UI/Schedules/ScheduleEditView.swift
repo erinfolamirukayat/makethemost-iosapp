@@ -1,5 +1,18 @@
 import SwiftUI
+import UIKit
 import FamilyControls
+import ManagedSettings
+
+/// Checks whether a replacement app URL scheme is installed on the current device.
+/// On Simulator (where App Store apps are not installed), returns `true` so the catalog remains testable.
+fileprivate func isReplacementSchemeInstalledOnDevice(_ scheme: String) -> Bool {
+    #if targetEnvironment(simulator)
+    return true
+    #else
+    guard let url = URL(string: scheme) else { return false }
+    return UIApplication.shared.canOpenURL(url)
+    #endif
+}
 
 /// Five-Step Paginated Schedule Wizard matching Spec Section 6 & RuleSetupScreen.kt
 public struct RuleSetupView: View {
@@ -16,7 +29,8 @@ public struct RuleSetupView: View {
     
     @State private var currentStep: Int = 1
     
-    // Step 1 & 2: Selected Distracting Apps (FamilyActivitySelection + cross-platform target configs) & Websites
+    // Step 1 & 2: Per-Schedule Isolated FamilyActivitySelection (never bleeds across schedules!) & Websites
+    @State private var localActivitySelection: FamilyActivitySelection
     @State private var selectedTargets: [InterceptionTargetConfig]
     
     // Step 3: Redirection & Positive Alternatives
@@ -40,7 +54,10 @@ public struct RuleSetupView: View {
     @State private var showReplacementSearchSheet: Bool = false
     @State private var showAddCustomCardSheet: Bool = false
     @State private var showShortcutsSetupSheet: Bool = false
+    @State private var showShortcutsReminderAlert: Bool = false
+    @State private var advanceToStep4AfterShortcutsSheet: Bool = false
     @State private var didOpenShortcutsInWizard: Bool = false
+    @State private var skippedShortcutsInWizard: Bool = false
     @State private var editingTimePicker: ActiveTimePickerType? = nil
     
     private enum ActiveTimePickerType: Identifiable {
@@ -70,6 +87,12 @@ public struct RuleSetupView: View {
         _defaultAction = State(initialValue: existingSchedule?.defaultAction ?? .directAppSwap)
         
         if let existing = existingSchedule {
+            if let tokenData = existing.selectionTokenData,
+               let decodedSelection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: tokenData) {
+                _localActivitySelection = State(initialValue: decodedSelection)
+            } else {
+                _localActivitySelection = State(initialValue: FamilyActivitySelection())
+            }
             let rawSchemes = (existing.defaultReplacementPackage ?? "")
                 .split(separator: "|")
                 .map { PresetCatalog.iosUrlScheme(for: String($0).trimmingCharacters(in: .whitespaces)) }
@@ -90,6 +113,8 @@ public struct RuleSetupView: View {
             _startTimeMinutes = State(initialValue: existing.startTimeMinutes)
             _endTimeMinutes = State(initialValue: existing.endTimeMinutes)
         } else {
+            // Brand-new schedule ALWAYS starts with 0 apps selected (isolated from any other schedule!)
+            _localActivitySelection = State(initialValue: FamilyActivitySelection())
             _defaultReplacementApps = State(initialValue: [])
             _defaultSelectedCards = State(initialValue: [])
             _challengeCategory = State(initialValue: nil)
@@ -101,9 +126,9 @@ public struct RuleSetupView: View {
     }
     
     private var familyPickerTokenCount: Int {
-        screenTimeManager.activitySelection.applicationTokens.count +
-        screenTimeManager.activitySelection.categoryTokens.count +
-        screenTimeManager.activitySelection.webDomainTokens.count
+        localActivitySelection.applicationTokens.count +
+        localActivitySelection.categoryTokens.count +
+        localActivitySelection.webDomainTokens.count
     }
     
     private var totalSelectedAppsAndWebsites: Int {
@@ -115,7 +140,7 @@ public struct RuleSetupView: View {
         if !namedApps.isEmpty {
             return namedApps.joined(separator: ", ")
         }
-        let nativeAppCount = screenTimeManager.activitySelection.applicationTokens.count
+        let nativeAppCount = localActivitySelection.applicationTokens.count
         if nativeAppCount > 0 {
             return "your \(nativeAppCount) selected \(nativeAppCount == 1 ? "app" : "apps")"
         }
@@ -267,7 +292,7 @@ public struct RuleSetupView: View {
             }
         }
         .sheet(isPresented: $showFamilyPickerSheet) {
-            FamilyActivityPickerSheet()
+            FamilyActivityPickerSheet(selection: $localActivitySelection)
         }
         .sheet(isPresented: $showAppSearchSheet) {
             AppSearchModal(
@@ -305,13 +330,37 @@ public struct RuleSetupView: View {
                 }
             }
         }
-        .sheet(isPresented: $showShortcutsSetupSheet) {
+        .sheet(isPresented: $showShortcutsSetupSheet, onDismiss: {
+            if advanceToStep4AfterShortcutsSheet && didOpenShortcutsInWizard && currentStep == 3 {
+                advanceToStep4AfterShortcutsSheet = false
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    currentStep = 4
+                }
+            } else {
+                advanceToStep4AfterShortcutsSheet = false
+            }
+        }) {
             ShortcutsSetupGuideView(
                 selectedAppsSummary: selectedAppsSummaryForShortcuts,
                 onOpenedShortcuts: {
                     didOpenShortcutsInWizard = true
                 }
             )
+        }
+        .alert("Add Distracting Apps to Apple Shortcuts?", isPresented: $showShortcutsReminderAlert) {
+            Button("Add Apps to Apple Shortcuts ↗") {
+                advanceToStep4AfterShortcutsSheet = true
+                showShortcutsSetupSheet = true
+            }
+            Button("Skip — Use 2-Tap Screen Time Shield") {
+                skippedShortcutsInWizard = true
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    currentStep += 1
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Link \(selectedAppsSummaryForShortcuts ?? "your distracting apps") to MakeTheMost's Shortcut right now for automatic 0-tap redirection.\n\n(Without Shortcuts, Apple's Screen Time shield requires 2 taps to launch a replacement app.)")
         }
         .sheet(item: $editingTimePicker) { pickerType in
             TimeWheelPickerModal(
@@ -331,8 +380,8 @@ public struct RuleSetupView: View {
     
     private var step1SelectAppsView: some View {
         let selectedApps = selectedTargets.filter { !$0.isUrl }
-        let appTokenCount = screenTimeManager.activitySelection.applicationTokens.count
-        let categoryTokenCount = screenTimeManager.activitySelection.categoryTokens.count
+        let appTokenCount = localActivitySelection.applicationTokens.count
+        let categoryTokenCount = localActivitySelection.categoryTokens.count
         let totalNativeSelected = appTokenCount + categoryTokenCount
         let combinedApps = (PresetCatalog.top10DistractingApps + selectedApps)
             .reduce(into: [InterceptionTargetConfig]()) { acc, item in
@@ -418,6 +467,73 @@ public struct RuleSetupView: View {
                 )
             }
             .buttonStyle(.plain)
+            
+            // Flat list of selected apps & categories right on Step 1 (with 1-tap remove)
+            if !localActivitySelection.applicationTokens.isEmpty || !localActivitySelection.categoryTokens.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Selected Apps (\(totalNativeSelected))")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(palette.textSecondary)
+                    
+                    ForEach(Array(localActivitySelection.applicationTokens), id: \.self) { appToken in
+                        HStack {
+                            Label(appToken)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(palette.textPrimary)
+                            Spacer()
+                            Button(action: {
+                                localActivitySelection.applicationTokens.remove(appToken)
+                            }) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(palette.textMuted)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(palette.surface)
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(palette.border, lineWidth: 1)
+                        )
+                    }
+                    
+                    ForEach(Array(localActivitySelection.categoryTokens), id: \.self) { catToken in
+                        HStack {
+                            Label(catToken)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(palette.textPrimary)
+                            Spacer()
+                            Text("Category")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(palette.alertWarningText)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(palette.alertWarningBg)
+                                .cornerRadius(6)
+                            Button(action: {
+                                localActivitySelection.categoryTokens.remove(catToken)
+                            }) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(palette.textMuted)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(palette.surface)
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(palette.border, lineWidth: 1)
+                        )
+                    }
+                }
+                .padding(.top, 4)
+            }
             #endif
             
             Text("Tip: You can select zero apps if you only want to block website URLs in the next step.")
@@ -526,7 +642,17 @@ public struct RuleSetupView: View {
     private var step3AlternativesView: some View {
         let isSwap = (defaultAction == .directAppSwap)
         let isCard = (defaultAction == .motivationCard)
-        let availableReplacements = (PresetCatalog.presetReplacementApps + defaultReplacementApps)
+        let installedAll = PresetCatalog.filterInstalledReplacementApps(
+            candidates: PresetCatalog.presetReplacementApps + PresetCatalog.allReplacementApps,
+            currentlySelected: defaultReplacementApps,
+            isSchemeInstalled: isReplacementSchemeInstalledOnDevice
+        ).reduce(into: [PresetCatalog.ReplacementAppOption]()) { acc, item in
+            if !acc.contains(where: { $0.scheme == item.scheme }) {
+                acc.append(item)
+            }
+        }
+        let topInstalledDropdown = Array(installedAll.prefix(10))
+        let availableReplacements = (topInstalledDropdown + defaultReplacementApps)
             .reduce(into: [PresetCatalog.ReplacementAppOption]()) { acc, item in
                 if !acc.contains(where: { $0.scheme == item.scheme }) {
                     acc.append(item)
@@ -576,21 +702,21 @@ public struct RuleSetupView: View {
                 if isSwap {
                     Divider().background(palette.border.opacity(0.6))
                     
-                    Text("Select Positive Replacement Apps (1 to 3 apps)")
+                    Text("Select Installed Replacement Apps (1 to 3 apps)")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(palette.textPrimary)
                     
                     MultiSelectDropdownBox(
                         label: defaultReplacementApps.isEmpty
-                            ? "Select at least 1 replacement app"
+                            ? "Select at least 1 installed app"
                             : defaultReplacementApps.map { $0.label }.joined(separator: ", "),
                         badgeText: "\(defaultReplacementApps.count)/3 selected",
                         items: availableReplacements,
                         isItemSelected: { opt in defaultReplacementApps.contains(where: { $0.scheme == opt.scheme }) },
                         itemLabel: { $0.label },
                         onToggleItem: toggleReplacementApp,
-                        actionItemLabel: "🔍 Search more apps...",
-                        onActionItemClick: { showReplacementSearchSheet = true }
+                        actionItemLabel: installedAll.count > 10 ? "🔍 Search more installed apps..." : nil,
+                        onActionItemClick: installedAll.count > 10 ? { showReplacementSearchSheet = true } : nil
                     )
                     
                     if defaultReplacementApps.isEmpty {
@@ -599,12 +725,12 @@ public struct RuleSetupView: View {
                             .foregroundColor(palette.warning)
                     }
                     
-                    // Embedded In-Wizard Apple Shortcuts Setup for Automatic 0-Tap 5s Redirection
+                    // Prominent In-Wizard Apple Shortcuts Setup for Automatic 0-Tap Redirection
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Label("0-Tap Auto-Swap (Optional)", systemImage: "bolt.horizontal.circle.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(palette.textPrimary)
+                            Label("0-Tap Auto-Swap via Apple Shortcuts", systemImage: "bolt.horizontal.circle.fill")
+                                .font(.system(size: 13.5, weight: .heavy))
+                                .foregroundColor(palette.primary)
                             
                             Spacer()
                             
@@ -619,7 +745,7 @@ public struct RuleSetupView: View {
                             }
                         }
                         
-                        Text("Want iOS to automatically show the 5s Redirection screen and launch your replacement app with zero taps? Add \(selectedAppsSummaryForShortcuts ?? "your distracting apps") to MakeTheMost's Shortcut right now before continuing.")
+                        Text("Add \(selectedAppsSummaryForShortcuts ?? "your distracting apps") to MakeTheMost's Shortcut right now for automatic 0-tap redirection (without Shortcuts, iOS Screen Time requires 2 taps).")
                             .font(.system(size: 12))
                             .foregroundColor(palette.textSecondary)
                             .lineSpacing(2)
@@ -627,28 +753,24 @@ public struct RuleSetupView: View {
                         Button(action: { showShortcutsSetupSheet = true }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "square.stack.3d.up.fill")
-                                    .font(.system(size: 12.5, weight: .bold))
-                                Text(didOpenShortcutsInWizard ? "Open Apple Shortcuts Again ↗" : "Add Apps to Apple Shortcuts ↗")
-                                    .font(.system(size: 12.5, weight: .heavy))
+                                    .font(.system(size: 13, weight: .bold))
+                                Text(didOpenShortcutsInWizard ? "Open Apple Shortcuts Again ↗" : "Add Distracting Apps to Apple Shortcuts ↗")
+                                    .font(.system(size: 13, weight: .heavy))
                             }
-                            .foregroundColor(palette.primary)
+                            .foregroundColor(palette.buttonOnPrimary)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(palette.card)
-                            .cornerRadius(10)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(palette.primary.opacity(0.6), lineWidth: 1)
-                            )
+                            .padding(.vertical, 11)
+                            .background(palette.primary)
+                            .cornerRadius(11)
                         }
                         .buttonStyle(.plain)
                     }
-                    .padding(12)
-                    .background(palette.background.opacity(palette.isDark ? 0.45 : 0.7))
+                    .padding(13)
+                    .background(palette.card)
                     .cornerRadius(12)
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
-                            .stroke(palette.border, lineWidth: 1)
+                            .stroke(palette.primary.opacity(0.65), lineWidth: 1.5)
                     )
                 }
             }
@@ -874,6 +996,11 @@ public struct RuleSetupView: View {
     
     private func handleNextOrSave() {
         if currentStep < 5 {
+            // On Step 3 with Direct App Swap selected, ensure the user never misses adding apps to Apple Shortcuts!
+            if currentStep == 3 && defaultAction == .directAppSwap && !didOpenShortcutsInWizard && !skippedShortcutsInWizard {
+                showShortcutsReminderAlert = true
+                return
+            }
             withAnimation(.easeInOut(duration: 0.2)) {
                 currentStep += 1
             }
@@ -905,7 +1032,7 @@ public struct RuleSetupView: View {
                 ? PresetCatalog.nextDefaultScheduleName(existingSchedules: existingSchedules)
                 : trimmedName
             
-            let tokenData = try? JSONEncoder().encode(screenTimeManager.activitySelection)
+            let tokenData = try? JSONEncoder().encode(localActivitySelection)
             
             let schedule = MakeTheMostSchedule(
                 id: existingSchedule?.id ?? UUID().uuidString,
@@ -1091,7 +1218,24 @@ public struct MultiSelectDropdownBox<T: Hashable>: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        Divider().background(palette.border.opacity(0.5))
                     }
+                    
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.18)) { expanded = false }
+                    }) {
+                        HStack {
+                            Spacer()
+                            Text("✓ Done Selecting")
+                                .font(.system(size: 13.5, weight: .heavy))
+                                .foregroundColor(palette.primary)
+                            Spacer()
+                        }
+                        .padding(.vertical, 11)
+                        .background(palette.alertSuccessBg.opacity(0.6))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .background(palette.surface)
                 .cornerRadius(14)
@@ -1280,9 +1424,14 @@ struct ReplacementAppSearchModal: View {
     @State private var searchQuery: String = ""
     
     private var filteredApps: [PresetCatalog.ReplacementAppOption] {
+        let installed = PresetCatalog.filterInstalledReplacementApps(
+            candidates: PresetCatalog.allReplacementApps,
+            currentlySelected: selectedReplacementApps,
+            isSchemeInstalled: isReplacementSchemeInstalledOnDevice
+        )
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if q.isEmpty { return PresetCatalog.allReplacementApps }
-        return PresetCatalog.allReplacementApps.filter {
+        if q.isEmpty { return installed }
+        return installed.filter {
             $0.label.localizedCaseInsensitiveContains(q)
         }
     }

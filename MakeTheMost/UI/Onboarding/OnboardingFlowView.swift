@@ -603,7 +603,7 @@ private struct PermissionsStageView: View {
                     PermissionStatusCard(
                         iconName: "bell.badge.fill",
                         title: "2. Challenge Notifications",
-                        description: "Allows instant 1-tap transitions from the Screen Time shield directly into your Bypass Challenge.",
+                        description: "Delivers transition banners from the Screen Time shield to open your Bypass Challenge or replacement app.",
                         isActive: notificationsAuthorized,
                         buttonTitle: "Enable Notifications",
                         onAction: requestNotificationsPermission

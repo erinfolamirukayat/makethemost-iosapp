@@ -53,18 +53,37 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
     }
     
     private func applyCurrentShields(storage: AppGroupStorage, schedules: [MakeTheMostSchedule]) {
-        let activeSchedule = schedules.first { isScheduleActiveNow($0) } ?? schedules.first
+        let activeSchedules = schedules.filter { isScheduleActiveNow($0) }
+        guard !activeSchedules.isEmpty else {
+            managedStore.shield.applications = nil
+            managedStore.shield.applicationCategories = nil
+            managedStore.shield.webDomains = nil
+            managedStore.shield.webDomainCategories = nil
+            managedStore.webContent.blockedByFilter = nil
+            return
+        }
+        
         let customDomains: Set<WebDomain> = Set(
-            (activeSchedule?.targetConfigs ?? [])
+            activeSchedules
+                .flatMap { $0.targetConfigs }
                 .filter { $0.isUrl && !$0.identifier.isEmpty }
                 .map { WebDomain(domain: $0.identifier) }
         )
         
-        let decodedScheduleSelection: FamilyActivitySelection? = {
-            guard let data = activeSchedule?.selectionTokenData else { return nil }
-            return try? JSONDecoder().decode(FamilyActivitySelection.self, from: data)
-        }()
-        let resolvedSelection = decodedScheduleSelection ?? storage.loadFamilyActivitySelection()
+        var mergedSelection = FamilyActivitySelection()
+        var decodedAny = false
+        for sched in activeSchedules {
+            if let data = sched.selectionTokenData,
+               let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
+                decodedAny = true
+                mergedSelection.applicationTokens.formUnion(decoded.applicationTokens)
+                mergedSelection.categoryTokens.formUnion(decoded.categoryTokens)
+                mergedSelection.webDomainTokens.formUnion(decoded.webDomainTokens)
+            }
+        }
+        let resolvedSelection: FamilyActivitySelection? = decodedAny
+            ? mergedSelection
+            : storage.loadFamilyActivitySelection()
         
         if let selection = resolvedSelection {
             managedStore.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens

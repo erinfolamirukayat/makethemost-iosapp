@@ -500,4 +500,75 @@ final class MakeTheMostTests: XCTestCase {
         XCTAssertFalse(ScheduleEvaluator.isScheduleCurrentlyActive(schedule: overnightSchedule, now: at200Pm))
         XCTAssertTrue(ScheduleEvaluator.canEditScheduleSettings(schedule: overnightSchedule, now: at200Pm))
     }
+
+    // MARK: - 10. Physical iPhone Bugfixes: Installed Replacement Apps Filter, Inactive Reward Window Suppression, & Schedule Isolation
+
+    func testInstalledReplacementAppsFilterExcludesUninstalledApps() {
+        let installedSet: Set<String> = ["mobilenotes://", "ibooks://", "youversion://"]
+        let filtered = PresetCatalog.filterInstalledReplacementApps(
+            candidates: PresetCatalog.allReplacementApps,
+            currentlySelected: [],
+            isSchemeInstalled: { installedSet.contains($0) }
+        )
+        let schemes = Set(filtered.map(\.scheme))
+        XCTAssertEqual(schemes, installedSet)
+        XCTAssertFalse(schemes.contains("kindle://"))
+        XCTAssertFalse(schemes.contains("duolingo://"))
+
+        // When editing an existing schedule that previously selected an app, preserve it while selected
+        let legacySelected = [PresetCatalog.ReplacementAppOption(scheme: "kindle://", label: "Kindle")]
+        let filteredWithSelected = PresetCatalog.filterInstalledReplacementApps(
+            candidates: PresetCatalog.allReplacementApps,
+            currentlySelected: legacySelected,
+            isSchemeInstalled: { installedSet.contains($0) }
+        )
+        XCTAssertTrue(filteredWithSelected.contains(where: { $0.scheme == "kindle://" }))
+    }
+
+    func testRewardWindowNeverActivatesWhenOutsideScheduleActiveHours() {
+        let suiteName = "com.makethemost.reward.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let storage = AppGroupStorage(defaults: defaults)
+
+        // Grant a 15-minute reward window in storage
+        storage.grant15MinuteRewardWindow()
+        XCTAssertTrue(storage.isRewardWindowActive())
+
+        let cal = Calendar.current
+        let today = Date()
+        let morningSchedule = MakeTheMostSchedule(
+            id: "morning-1",
+            name: "Morning Focus",
+            startTimeMinutes: 9 * 60,
+            endTimeMinutes: 11 * 60
+        )
+
+        // Inside schedule (10:00 AM): inRewardWindow == true
+        let at1000Am = cal.date(bySettingHour: 10, minute: 0, second: 0, of: today)!
+        let activeDecision = ScheduleEvaluator.evaluateCurrentInterception(
+            schedules: [morningSchedule],
+            now: at1000Am,
+            storage: storage
+        )
+        XCTAssertTrue(ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: [morningSchedule], now: at1000Am))
+        XCTAssertTrue(activeDecision.inRewardWindow)
+        XCTAssertFalse(activeDecision.shouldShield)
+
+        // Outside schedule (11:30 AM — schedule already ended!): inRewardWindow MUST be false!
+        let at1130Am = cal.date(bySettingHour: 11, minute: 30, second: 0, of: today)!
+        let endedDecision = ScheduleEvaluator.evaluateCurrentInterception(
+            schedules: [morningSchedule],
+            now: at1130Am,
+            storage: storage
+        )
+        XCTAssertFalse(ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: [morningSchedule], now: at1130Am))
+        XCTAssertFalse(endedDecision.inRewardWindow)
+        XCTAssertEqual(endedDecision.remainingRewardSeconds, 0)
+        XCTAssertFalse(endedDecision.shouldShield)
+
+        // Clearing bypasses wipes storage cleanly
+        storage.clearActiveBypasses()
+        XCTAssertFalse(storage.isRewardWindowActive())
+    }
 }

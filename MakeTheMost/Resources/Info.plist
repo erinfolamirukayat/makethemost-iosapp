@@ -41,21 +41,51 @@
     </array>
     <key>LSApplicationQueriesSchemes</key>
     <array>
-        <string>youversion</string>
-        <string>bible</string>
-        <string>kindle</string>
-        <string>duolingo</string>
-        <string>logos</string>
-        <string>notion</string>
-        <string>ibooks</string>
         <string>mobilenotes</string>
         <string>x-apple-reminderkit</string>
+        <string>ibooks</string>
         <string>podcasts</string>
+        <string>calshow</string>
+        <string>shortcuts</string>
+        <string>music</string>
+        <string>voicememos</string>
+        <string>shareddocuments</string>
+        <string>freeform</string>
+        <string>x-apple-health</string>
+        <string>youversion</string>
+        <string>bible</string>
+        <string>logos</string>
+        <string>olivetree</string>
+        <string>dwell</string>
+        <string>hallow</string>
+        <string>pray</string>
+        <string>blb</string>
+        <string>kindle</string>
+        <string>audible</string>
+        <string>duolingo</string>
+        <string>blinkist</string>
+        <string>goodreads</string>
+        <string>anki</string>
+        <string>quizlet</string>
+        <string>khanacademy</string>
+        <string>coursera</string>
+        <string>medium</string>
+        <string>substack</string>
+        <string>notion</string>
         <string>todoist</string>
         <string>obsidian</string>
-        <string>anki</string>
+        <string>goodnotes5</string>
+        <string>mstodo</string>
+        <string>onenote</string>
+        <string>googledocs</string>
+        <string>comgooglecalendar</string>
+        <string>forest</string>
+        <string>trello</string>
         <string>calm</string>
-        <string>shortcuts</string>
+        <string>headspace</string>
+        <string>strava</string>
+        <string>nikerunclub</string>
+        <string>chatgpt</string>
     </array>
     <key>UIApplicationSceneManifest</key>
     <dict>

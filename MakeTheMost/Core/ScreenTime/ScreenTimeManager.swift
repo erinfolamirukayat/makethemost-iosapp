@@ -138,6 +138,10 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
     
     public func evaluateAndApplyShields() {
         let schedules = AppGroupStorage.shared.loadSchedules()
+        let hasActiveWindow = ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: schedules)
+        if !hasActiveWindow {
+            clearExpiredOrInactiveRewardWindow()
+        }
         let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: schedules)
         let activeCallPresent = callObserver.calls.contains { !$0.hasEnded }
         self.isVoipCallActive = activeCallPresent
@@ -165,21 +169,32 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         shieldApplications: Bool = true,
         shieldWebDomains: Bool = true
     ) {
-        let schedule = activeSchedule ?? AppGroupStorage.shared.loadSchedules().first
+        let allSchedules = AppGroupStorage.shared.loadSchedules()
+        let currentlyActiveSchedules = allSchedules.filter { ScheduleEvaluator.isScheduleCurrentlyActive(schedule: $0) }
+        let schedule = activeSchedule ?? currentlyActiveSchedules.first ?? allSchedules.first
         
-        // Resolve per-schedule FamilyActivitySelection tokens if present, falling back to current selection
-        let effectiveSelection: FamilyActivitySelection = {
-            if let data = schedule?.selectionTokenData,
-               let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data),
-               (!decoded.applicationTokens.isEmpty || !decoded.categoryTokens.isEmpty || !decoded.webDomainTokens.isEmpty) {
-                return decoded
+        // Merge per-schedule FamilyActivitySelection tokens strictly across currently active schedules
+        let schedulesToMerge = currentlyActiveSchedules.isEmpty
+            ? (schedule.map { [$0] } ?? [])
+            : currentlyActiveSchedules
+        
+        var mergedSelection = FamilyActivitySelection()
+        var decodedAnyScheduleTokens = false
+        for sched in schedulesToMerge {
+            if let data = sched.selectionTokenData,
+               let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
+                decodedAnyScheduleTokens = true
+                mergedSelection.applicationTokens.formUnion(decoded.applicationTokens)
+                mergedSelection.categoryTokens.formUnion(decoded.categoryTokens)
+                mergedSelection.webDomainTokens.formUnion(decoded.webDomainTokens)
             }
-            return activitySelection
-        }()
+        }
+        let effectiveSelection = decodedAnyScheduleTokens ? mergedSelection : activitySelection
         
-        // Build custom web domain set from schedule's URL targets
+        // Build custom web domain set strictly from currently active schedules' URL targets
         let customDomains: Set<WebDomain> = Set(
-            (schedule?.targetConfigs ?? [])
+            schedulesToMerge
+                .flatMap { $0.targetConfigs }
                 .filter { $0.isUrl && !$0.identifier.isEmpty }
                 .map { WebDomain(domain: $0.identifier) }
         )
@@ -271,10 +286,30 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
     // MARK: - Trigger 3: 15-Minute Bypass & Exact 15:00 Background Re-Lock
     
     public func activate15MinuteRewardWindow() {
+        let schedules = AppGroupStorage.shared.loadSchedules()
+        guard ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: schedules) else {
+            clearExpiredOrInactiveRewardWindow()
+            liftShields()
+            return
+        }
         AppGroupStorage.shared.grant15MinuteRewardWindow()
         liftShields()
         scheduleExact15MinuteBackgroundRelock()
         startRewardWindowTicker()
+    }
+    
+    public func clearExpiredOrInactiveRewardWindow() {
+        AppGroupStorage.shared.clearActiveBypasses()
+        #if !targetEnvironment(simulator)
+        activityCenter.stopMonitoring([DeviceActivityName(Self.bypassRelockActivityName)])
+        #endif
+        if Thread.isMainThread {
+            self.rewardWindowRemainingSeconds = 0
+        } else {
+            DispatchQueue.main.async {
+                self.rewardWindowRemainingSeconds = 0
+            }
+        }
     }
     
     /// Schedules a DeviceActivitySchedule starting at exact minute 15:00 so DeviceActivityMonitorExtension
@@ -313,6 +348,15 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self = self else { return }
+                let schedules = AppGroupStorage.shared.loadSchedules()
+                if !ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: schedules) {
+                    if self.rewardWindowRemainingSeconds > 0 || AppGroupStorage.shared.isRewardWindowActive() {
+                        self.clearExpiredOrInactiveRewardWindow()
+                        self.liftShields()
+                    }
+                    return
+                }
+                
                 let wasRewarded = self.rewardWindowRemainingSeconds > 0
                 let remaining = AppGroupStorage.shared.remainingRewardSeconds()
                 self.rewardWindowRemainingSeconds = remaining

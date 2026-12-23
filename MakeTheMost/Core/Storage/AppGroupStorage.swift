@@ -260,6 +260,10 @@ public final class AppGroupStorage {
         }
     }
 
+    public func clearActiveBypasses() {
+        defaults.removeObject(forKey: AppGroupConstants.keyActiveBypasses)
+    }
+
     public func isRewardWindowActive(targetIdentifier: String = "ALL_APPS") -> Bool {
         let bypasses = getActiveBypasses()
         if let global = bypasses["ALL_APPS"], !global.isExpired {

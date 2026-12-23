@@ -2,12 +2,14 @@ import SwiftUI
 
 public struct RewardWindowBannerView: View {
     @Environment(\.mtmPalette) private var palette
+    @EnvironmentObject var appState: AppState
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
     
     public init() {}
     
     public var body: some View {
-        if screenTimeManager.rewardWindowRemainingSeconds > 0 {
+        if screenTimeManager.rewardWindowRemainingSeconds > 0 &&
+            ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: appState.schedules) {
             HStack(spacing: 12) {
                 Image(systemName: "timer")
                     .font(.system(size: 18, weight: .bold))

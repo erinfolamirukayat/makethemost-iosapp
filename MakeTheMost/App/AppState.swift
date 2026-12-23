@@ -209,10 +209,14 @@ public final class AppState: ObservableObject {
     
     public func routeInterceptionDestination(_ destination: String) {
         guard userAccount != nil else { return }
+        guard let activeSchedule = schedules.first(where: { ScheduleEvaluator.isScheduleCurrentlyActive(schedule: $0) }) else {
+            ScreenTimeManager.shared.clearExpiredOrInactiveRewardWindow()
+            ScreenTimeManager.shared.liftShields()
+            self.currentScreen = .dashboard
+            showToast("Schedule has ended — apps are already unlocked.")
+            return
+        }
         AppGroupStorage.shared.recordVerifiedInterceptionDay()
-        let activeSchedule = schedules.first { ScheduleEvaluator.isScheduleCurrentlyActive(schedule: $0) }
-            ?? schedules.first
-            ?? MakeTheMostSchedule()
         let firstTargetName = activeSchedule.targetConfigs.first.map { PresetCatalog.cleanAppLabel($0.displayName) }
             ?? "Distracting App"
         
@@ -248,7 +252,16 @@ public final class AppState: ObservableObject {
     }
     
     /// Unlocks target for 15 minutes (with exact 15:00 background relock) AND records 15 bypassed minutes in DailyComplianceSummary.
+    /// If the focus schedule already ended while the screen was open, skips starting a 15-minute unlock timer.
     public func completeBreakoutChallenge(targetId: String = "ALL_APPS") {
+        guard ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: schedules) else {
+            ScreenTimeManager.shared.clearExpiredOrInactiveRewardWindow()
+            ScreenTimeManager.shared.liftShields()
+            self.currentScreen = .dashboard
+            showToast("Schedule has ended — apps are already unlocked.")
+            return
+        }
+        
         AppGroupStorage.shared.grant15MinuteRewardWindow(targetIdentifier: targetId)
         ScreenTimeManager.shared.activate15MinuteRewardWindow()
         

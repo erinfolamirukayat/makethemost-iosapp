@@ -1,5 +1,6 @@
 import SwiftUI
 import FamilyControls
+import ManagedSettings
 
 /// Compact Schedule Row & Details Modal with Anti-Tamper Lock matching Android v1.0.4 `DashboardScreen.kt`
 public struct CompactScheduleRow: View {
@@ -105,11 +106,13 @@ public struct ScheduleDetailsModal: View {
         !ScheduleEvaluator.canEditScheduleSettings(schedule: schedule, now: now)
     }
     
+    private var decodedNativeSelection: FamilyActivitySelection? {
+        guard let data = schedule.selectionTokenData else { return nil }
+        return try? JSONDecoder().decode(FamilyActivitySelection.self, from: data)
+    }
+    
     private var decodedNativeCounts: (apps: Int, categories: Int) {
-        guard let data = schedule.selectionTokenData,
-              let sel = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) else {
-            return (0, 0)
-        }
+        guard let sel = decodedNativeSelection else { return (0, 0) }
         return (sel.applicationTokens.count, sel.categoryTokens.count)
     }
     
@@ -155,33 +158,55 @@ public struct ScheduleDetailsModal: View {
                             .foregroundColor(palette.primary)
                             .tracking(0.5)
                         
-                        if decodedNativeCounts.apps + decodedNativeCounts.categories > 0 {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(decodedNativeCounts.apps) App(s), \(decodedNativeCounts.categories) Categor(ies)")
+                        if let sel = decodedNativeSelection,
+                           (!sel.applicationTokens.isEmpty || !sel.categoryTokens.isEmpty) {
+                            ForEach(Array(sel.applicationTokens), id: \.self) { appToken in
+                                HStack {
+                                    Label(appToken)
                                         .font(.system(size: 13.5, weight: .semibold))
                                         .foregroundColor(palette.textPrimary)
-                                    Text("Apple Screen Time Shielded Apps")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(palette.textSecondary)
+                                    Spacer()
+                                    Text("App")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(palette.alertSuccessText)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(palette.alertSuccessBg)
+                                        .cornerRadius(6)
                                 }
-                                Spacer()
-                                Text("App")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundColor(palette.alertSuccessText)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(palette.alertSuccessBg)
-                                    .cornerRadius(6)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(palette.chipBackground)
+                                .cornerRadius(10)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(palette.chipBorder, lineWidth: 1)
+                                )
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(palette.chipBackground)
-                            .cornerRadius(10)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(palette.chipBorder, lineWidth: 1)
-                            )
+                            
+                            ForEach(Array(sel.categoryTokens), id: \.self) { catToken in
+                                HStack {
+                                    Label(catToken)
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundColor(palette.textPrimary)
+                                    Spacer()
+                                    Text("Category")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(palette.alertWarningText)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(palette.alertWarningBg)
+                                        .cornerRadius(6)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(palette.chipBackground)
+                                .cornerRadius(10)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(palette.chipBorder, lineWidth: 1)
+                                )
+                            }
                         }
                         
                         if schedule.targetConfigs.isEmpty && (decodedNativeCounts.apps + decodedNativeCounts.categories == 0) {
