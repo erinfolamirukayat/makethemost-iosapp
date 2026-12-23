@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import AppIntents
 
 final class NotificationRouterDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     var onSelectDestination: ((String) -> Void)?
@@ -10,6 +11,7 @@ final class NotificationRouterDelegate: NSObject, UIApplicationDelegate, UNUserN
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        MakeTheMostShortcutsProvider.updateAppShortcutParameters()
         return true
     }
     
@@ -49,6 +51,7 @@ struct MakeTheMostApp: App {
                 .environmentObject(appState)
                 .environmentObject(screenTimeManager)
                 .onAppear {
+                    MakeTheMostShortcutsProvider.updateAppShortcutParameters()
                     appDelegate.onSelectDestination = { dest in
                         appState.routeInterceptionDestination(dest)
                     }
@@ -56,6 +59,9 @@ struct MakeTheMostApp: App {
                 }
                 .onOpenURL { url in
                     appState.handleOpenURL(url)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .mtmShortcutRedirectTriggered)) { _ in
+                    appState.consumePendingExtensionDestinationIfNeeded()
                 }
                 .onChange(of: scenePhase) { newPhase in
                     if newPhase == .active {

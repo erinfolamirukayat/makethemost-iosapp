@@ -23,19 +23,19 @@ public struct ShortcutsSetupGuideView: View {
         if let summary = selectedAppsSummary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return summary
         }
-        return "your distracting apps (e.g., Instagram, TikTok, YouTube)"
+        return "your distracting apps (e.g., TikTok, Facebook, Instagram)"
     }
     
     public var body: some View {
         NavigationView {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Add Apps to Apple Shortcuts")
+                        Text("Set Up 0-Tap Auto-Swap")
                             .font(.system(size: 22, weight: .heavy))
                             .foregroundColor(palette.textPrimary)
                         
-                        Text("MakeTheMost has already pre-installed the \"Perform MakeTheMost App Swap\" action on your iPhone. Link \(targetAppsPhrase) in 3 quick taps, then swipe right back here to finish saving your schedule.")
+                        Text("Follow these 4 quick taps in Apple Shortcuts so iOS automatically redirects \(targetAppsPhrase) with zero taps:")
                             .font(.system(size: 13.5))
                             .foregroundColor(palette.textSecondary)
                             .lineSpacing(3)
@@ -43,20 +43,26 @@ public struct ShortcutsSetupGuideView: View {
                     
                     StepCard(
                         number: "1",
-                        title: "Tap 'Automation' → '+'",
-                        description: "In Apple Shortcuts, open the 'Automation' tab at the bottom and tap '+' to add a Personal Automation."
+                        title: "Tap 'Automation' → '+' → 'App'",
+                        description: "Open the 'Automation' tab at the bottom, tap '+', then scroll down past Daily Routine & Location (or search 'App') and tap 'App'."
                     )
                     
                     StepCard(
                         number: "2",
-                        title: "Select 'App' & Pick Your Distracting Apps",
-                        description: "Tap 'App', choose \(targetAppsPhrase), keep 'Is Opened' checked, and select 'Run Immediately'."
+                        title: "Choose Your Distracting Apps",
+                        description: "Tap 'Choose', select \(targetAppsPhrase), keep 'Is Opened' selected, choose 'Run Immediately', and tap 'Next' → 'Create New Shortcut' (or pick 'MakeTheMost App Swap' directly if listed)."
                     )
                     
                     StepCard(
                         number: "3",
-                        title: "Select 'Perform MakeTheMost App Swap'",
-                        description: "Tap Next, choose MakeTheMost's pre-installed 'Perform MakeTheMost App Swap' action, tap Done, and swipe back to MakeTheMost."
+                        title: "Tap 'Search Actions' at the Bottom",
+                        description: "On the 'New Shortcut' screen (keep 'Enabled' ON and 'Notify' OFF), tap the 'Search Actions' bar at the very bottom, type 'MakeTheMost', and tap 'Perform MakeTheMost App Swap'."
+                    )
+                    
+                    StepCard(
+                        number: "4",
+                        title: "Save & Return to MakeTheMost",
+                        description: "Tap '✓' (or '<') at the top to save, then tap '◀ MakeTheMost' in the top-left corner of your iPhone to finish your schedule."
                     )
                     
                     if let notice = simulatorNotice {

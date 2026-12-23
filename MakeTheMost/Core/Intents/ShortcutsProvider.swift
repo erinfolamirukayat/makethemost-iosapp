@@ -1,20 +1,19 @@
 import Foundation
 import AppIntents
 
-/// Exposes MakeTheMost AppIntents to the Apple Shortcuts library.
+/// Exposes MakeTheMost AppIntents & pre-built App Shortcut to the Apple Shortcuts library.
 public struct MakeTheMostShortcutsProvider: AppShortcutsProvider {
+    @AppShortcutsBuilder
     public static var appShortcuts: [AppShortcut] {
-        return [
-            AppShortcut(
-                intent: PerformAppSwapIntent(),
-                phrases: [
-                    "Swap \(.applicationName) distractions",
-                    "Run \(.applicationName) swap",
-                    "Make the most of my time with \(.applicationName)"
-                ],
-                shortTitle: "App Swap",
-                systemImageName: "arrow.triangle.swap"
-            )
-        ]
+        AppShortcut(
+            intent: PerformAppSwapIntent(),
+            phrases: [
+                "Swap \(.applicationName) distractions",
+                "Run \(.applicationName) swap",
+                "Make the most of my time with \(.applicationName)"
+            ],
+            shortTitle: "MakeTheMost App Swap",
+            systemImageName: "bolt.shield.fill"
+        )
     }
 }

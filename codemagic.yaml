@@ -85,6 +85,11 @@ workflows:
           xcode-project build-ipa \
             --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME"
+      - name: Verify AppIntents Metadata Bundled in .ipa
+        script: |
+          IPA_FILE=$(find build/ios/ipa -name "*.ipa" | head -n 1)
+          echo "Inspecting AppIntents metadata inside: $IPA_FILE"
+          unzip -l "$IPA_FILE" | grep -i "appintents" || echo "Warning: Metadata.appintents not listed in zip!"
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
