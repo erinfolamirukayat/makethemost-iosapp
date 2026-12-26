@@ -1,5 +1,6 @@
 import Foundation
 import AppIntents
+import ManagedSettings
 import UIKit
 
 public extension Notification.Name {
@@ -7,9 +8,11 @@ public extension Notification.Name {
 }
 
 /// Swift AppIntent providing zero-click interception via Apple Shortcuts Automation.
+/// - Automatically marks `isShortcutsAutoSwapEnabled = true` and clears any duplicate default iOS Screen Time app shield
+///   so Apple's ugly system Screen Time overlay never gets in the way of MakeTheMost's clean 5-second Redirection screen.
 /// - Outside schedule hours (or during an active 15-minute bypass): exits silently in the background with zero UI interruption.
 /// - During an active focus window: immediately transitions MakeTheMost to the foreground onto the 5-second Redirection Notice,
-///   which after 5s opens the user's replacement app (or Motivation Card) — matching Android 1:1.
+///   which after 5s automatically opens the user's replacement app (or Motivation Card) with zero button clicks.
 public struct PerformAppSwapIntent: AppIntent {
     public static var title: LocalizedStringResource = "Perform MakeTheMost App Swap"
     public static var description = IntentDescription("Checks active focus windows and launches MakeTheMost's 5-second redirection into your replacement app or Motivation Card.")
@@ -27,15 +30,27 @@ public struct PerformAppSwapIntent: AppIntent {
     
     @MainActor
     public func perform() async throws -> some IntentResult {
-        let schedules = AppGroupStorage.shared.loadSchedules()
+        let storage = AppGroupStorage.shared
+        if !storage.isShortcutsAutoSwapEnabled {
+            storage.isShortcutsAutoSwapEnabled = true
+        }
+        
+        let schedules = storage.loadSchedules()
         let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: schedules)
+        
+        // Ensure duplicate system Screen Time app shield isn't covering Direct App Swap schedules
+        if let matched = decision.matchedSchedule, matched.defaultAction == .directAppSwap {
+            let store = ManagedSettingsStore()
+            store.shield.applications = nil
+            store.shield.applicationCategories = nil
+        }
         
         // Do nothing silently if no schedule is active or if user is inside an earned 15-minute bypass window
         guard decision.shouldShield, !decision.inRewardWindow else {
             return .result()
         }
         
-        AppGroupStorage.shared.pendingExtensionDestination = "redirect"
+        storage.pendingExtensionDestination = "redirect"
         
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {

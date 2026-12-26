@@ -70,30 +70,55 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
                 .map { WebDomain(domain: $0.identifier) }
         )
         
-        var mergedSelection = FamilyActivitySelection()
+        var mergedAppSelection = FamilyActivitySelection()
+        var mergedWebSelection = FamilyActivitySelection()
         var decodedAny = false
+        let globalShortcutsOn = storage.isShortcutsAutoSwapEnabled
+        
         for sched in activeSchedules {
+            let skipAppShieldForShortcuts = (sched.defaultAction == .directAppSwap) && (sched.usesShortcutsAutoSwap || globalShortcutsOn)
             if let data = sched.selectionTokenData,
                let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
                 decodedAny = true
-                mergedSelection.applicationTokens.formUnion(decoded.applicationTokens)
-                mergedSelection.categoryTokens.formUnion(decoded.categoryTokens)
-                mergedSelection.webDomainTokens.formUnion(decoded.webDomainTokens)
+                if !skipAppShieldForShortcuts {
+                    mergedAppSelection.applicationTokens.formUnion(decoded.applicationTokens)
+                    mergedAppSelection.categoryTokens.formUnion(decoded.categoryTokens)
+                }
+                mergedWebSelection.webDomainTokens.formUnion(decoded.webDomainTokens)
+                mergedWebSelection.categoryTokens.formUnion(decoded.categoryTokens)
             }
         }
-        let resolvedSelection: FamilyActivitySelection? = decodedAny
-            ? mergedSelection
-            : storage.loadFamilyActivitySelection()
         
-        if let selection = resolvedSelection {
-            managedStore.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
-            if selection.categoryTokens.isEmpty {
+        let allSkipAppShield = activeSchedules.allSatisfy {
+            ($0.defaultAction == .directAppSwap) && ($0.usesShortcutsAutoSwap || globalShortcutsOn)
+        }
+        
+        if decodedAny {
+            managedStore.shield.applications = mergedAppSelection.applicationTokens.isEmpty ? nil : mergedAppSelection.applicationTokens
+            if mergedAppSelection.categoryTokens.isEmpty {
                 managedStore.shield.applicationCategories = nil
+            } else {
+                managedStore.shield.applicationCategories = .specific(mergedAppSelection.categoryTokens)
+            }
+            if mergedWebSelection.categoryTokens.isEmpty {
                 managedStore.shield.webDomainCategories = nil
             } else {
-                managedStore.shield.applicationCategories = .specific(selection.categoryTokens)
-                managedStore.shield.webDomainCategories = .specific(selection.categoryTokens)
+                managedStore.shield.webDomainCategories = .specific(mergedWebSelection.categoryTokens)
             }
+            managedStore.shield.webDomains = mergedWebSelection.webDomainTokens.isEmpty ? nil : mergedWebSelection.webDomainTokens
+        } else if let selection = storage.loadFamilyActivitySelection() {
+            if allSkipAppShield {
+                managedStore.shield.applications = nil
+                managedStore.shield.applicationCategories = nil
+            } else {
+                managedStore.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
+                if selection.categoryTokens.isEmpty {
+                    managedStore.shield.applicationCategories = nil
+                } else {
+                    managedStore.shield.applicationCategories = .specific(selection.categoryTokens)
+                }
+            }
+            managedStore.shield.webDomainCategories = selection.categoryTokens.isEmpty ? nil : .specific(selection.categoryTokens)
             managedStore.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
         } else {
             managedStore.shield.applications = nil

@@ -1,6 +1,37 @@
 import SwiftUI
 import UIKit
 
+/// Reliably launches an external replacement app URL scheme even when MakeTheMost is mid-transition
+/// from background/notification activation (`applicationState == .inactive` -> `.active`).
+fileprivate enum ReplacementAppLauncher {
+    static func openReliably(_ url: URL, onOpened: (() -> Void)? = nil) {
+        let attemptOpen = {
+            UIApplication.shared.open(url, options: [:]) { success in
+                if success {
+                    onOpened?()
+                } else {
+                    // One short retry in case SpringBoard was still finishing foreground transition
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        UIApplication.shared.open(url, options: [:]) { retrySuccess in
+                            if retrySuccess {
+                                onOpened?()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        if UIApplication.shared.applicationState == .active {
+            attemptOpen()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                attemptOpen()
+            }
+        }
+    }
+}
+
 /// 5-Second Mindful Redirection Notice & Clean Interception / Motivation Card Screens
 /// Mirroring Android v1.0.4 `RedirectNoticeScreen.kt` & `InterceptScreen.kt` 1:1.
 /// Note (Update 6): Zero compliance reminder text/box above the single clean bordered `Bypass via ...` button.
@@ -39,10 +70,23 @@ public struct InterceptFlowContainerView: View {
                             appState.showToast("Schedule has ended — apps are already unlocked.")
                             return
                         }
-                        if !cancelledForChallenge {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                showFinalInterceptCard = true
+                        guard !cancelledForChallenge else { return }
+                        
+                        // For Direct App Swap, launch the installed replacement app directly at 0s with ZERO extra button tap!
+                        if schedule.defaultAction == .directAppSwap {
+                            let picked = schedule.pickRandomReplacementApp()
+                            if let url = URL(string: picked.scheme), UIApplication.shared.canOpenURL(url) {
+                                ReplacementAppLauncher.openReliably(url) {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                        appState.currentScreen = .dashboard
+                                    }
+                                }
+                                return
                             }
+                        }
+                        
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showFinalInterceptCard = true
                         }
                     },
                     onStartChallengeBypass: startChallengeSingleTap
@@ -404,7 +448,11 @@ private struct InterceptCardScreenView: View {
             if schedule.defaultAction == .directAppSwap {
                 if let url = URL(string: picked.scheme), UIApplication.shared.canOpenURL(url) {
                     isReplacementAppMissing = false
-                    UIApplication.shared.open(url)
+                    ReplacementAppLauncher.openReliably(url) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            onCloseToDashboard()
+                        }
+                    }
                 } else {
                     isReplacementAppMissing = true
                 }

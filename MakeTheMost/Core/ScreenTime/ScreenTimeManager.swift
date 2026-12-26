@@ -169,27 +169,45 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         shieldApplications: Bool = true,
         shieldWebDomains: Bool = true
     ) {
-        let allSchedules = AppGroupStorage.shared.loadSchedules()
+        let storage = AppGroupStorage.shared
+        let allSchedules = storage.loadSchedules()
         let currentlyActiveSchedules = allSchedules.filter { ScheduleEvaluator.isScheduleCurrentlyActive(schedule: $0) }
         let schedule = activeSchedule ?? currentlyActiveSchedules.first ?? allSchedules.first
         
-        // Merge per-schedule FamilyActivitySelection tokens strictly across currently active schedules
+        // Merge per-schedule FamilyActivitySelection tokens strictly across currently active schedules.
+        // Crucial UX Rule: Schedules using Direct App Swap + Apple Shortcuts (`usesShortcutsAutoSwap` or `isShortcutsAutoSwapEnabled`)
+        // do NOT apply Apple's ugly default Screen Time app shield (`shield.applications`) because Apple Shortcuts handles
+        // 0-tap app launch interception directly into MakeTheMost's clean 5s Redirection screen!
+        // Website domain blocking (`webContent.blockedByFilter` / `shield.webDomains`) ALWAYS stays active.
         let schedulesToMerge = currentlyActiveSchedules.isEmpty
             ? (schedule.map { [$0] } ?? [])
             : currentlyActiveSchedules
         
-        var mergedSelection = FamilyActivitySelection()
+        var mergedAppSelection = FamilyActivitySelection()
+        var mergedWebSelection = FamilyActivitySelection()
         var decodedAnyScheduleTokens = false
+        let globalShortcutsOn = storage.isShortcutsAutoSwapEnabled
+        
         for sched in schedulesToMerge {
+            let skipAppShieldForShortcuts = (sched.defaultAction == .directAppSwap) && (sched.usesShortcutsAutoSwap || globalShortcutsOn)
             if let data = sched.selectionTokenData,
                let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
                 decodedAnyScheduleTokens = true
-                mergedSelection.applicationTokens.formUnion(decoded.applicationTokens)
-                mergedSelection.categoryTokens.formUnion(decoded.categoryTokens)
-                mergedSelection.webDomainTokens.formUnion(decoded.webDomainTokens)
+                if !skipAppShieldForShortcuts {
+                    mergedAppSelection.applicationTokens.formUnion(decoded.applicationTokens)
+                    mergedAppSelection.categoryTokens.formUnion(decoded.categoryTokens)
+                }
+                mergedWebSelection.webDomainTokens.formUnion(decoded.webDomainTokens)
+                mergedWebSelection.categoryTokens.formUnion(decoded.categoryTokens)
             }
         }
-        let effectiveSelection = decodedAnyScheduleTokens ? mergedSelection : activitySelection
+        let allSkipAppShield = !schedulesToMerge.isEmpty && schedulesToMerge.allSatisfy {
+            ($0.defaultAction == .directAppSwap) && ($0.usesShortcutsAutoSwap || globalShortcutsOn)
+        }
+        let effectiveAppSelection: FamilyActivitySelection = decodedAnyScheduleTokens
+            ? mergedAppSelection
+            : (allSkipAppShield ? FamilyActivitySelection() : activitySelection)
+        let effectiveWebSelection: FamilyActivitySelection = decodedAnyScheduleTokens ? mergedWebSelection : activitySelection
         
         // Build custom web domain set strictly from currently active schedules' URL targets
         let customDomains: Set<WebDomain> = Set(
@@ -200,9 +218,10 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         )
         
         #if !targetEnvironment(simulator)
-        guard !effectiveSelection.applicationTokens.isEmpty ||
-              !effectiveSelection.categoryTokens.isEmpty ||
-              !effectiveSelection.webDomainTokens.isEmpty ||
+        guard allSkipAppShield ||
+              !effectiveAppSelection.applicationTokens.isEmpty ||
+              !effectiveAppSelection.categoryTokens.isEmpty ||
+              !effectiveWebSelection.webDomainTokens.isEmpty ||
               !customDomains.isEmpty else {
             return
         }
@@ -234,11 +253,11 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         
         #if !targetEnvironment(simulator)
         if shieldApplications {
-            managedStore.shield.applications = effectiveSelection.applicationTokens.isEmpty ? nil : effectiveSelection.applicationTokens
-            if effectiveSelection.categoryTokens.isEmpty {
+            managedStore.shield.applications = effectiveAppSelection.applicationTokens.isEmpty ? nil : effectiveAppSelection.applicationTokens
+            if effectiveAppSelection.categoryTokens.isEmpty {
                 managedStore.shield.applicationCategories = nil
             } else {
-                managedStore.shield.applicationCategories = .specific(effectiveSelection.categoryTokens)
+                managedStore.shield.applicationCategories = .specific(effectiveAppSelection.categoryTokens)
             }
         } else {
             managedStore.shield.applications = nil
@@ -246,11 +265,11 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         }
         
         if shieldWebDomains {
-            managedStore.shield.webDomains = effectiveSelection.webDomainTokens.isEmpty ? nil : effectiveSelection.webDomainTokens
-            if effectiveSelection.categoryTokens.isEmpty {
+            managedStore.shield.webDomains = effectiveWebSelection.webDomainTokens.isEmpty ? nil : effectiveWebSelection.webDomainTokens
+            if effectiveWebSelection.categoryTokens.isEmpty {
                 managedStore.shield.webDomainCategories = nil
             } else {
-                managedStore.shield.webDomainCategories = .specific(effectiveSelection.categoryTokens)
+                managedStore.shield.webDomainCategories = .specific(effectiveWebSelection.categoryTokens)
             }
             if customDomains.isEmpty {
                 managedStore.webContent.blockedByFilter = nil

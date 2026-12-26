@@ -26,6 +26,13 @@ public final class AppGroupStorage {
         set { defaults.set(newValue, forKey: "mtm_app_theme_mode") }
     }
 
+    /// Tracks whether 0-Tap Apple Shortcuts Auto-Swap is active on this device
+    /// (suppresses the duplicate default iOS Screen Time app shield for Direct App Swap schedules).
+    public var isShortcutsAutoSwapEnabled: Bool {
+        get { defaults.bool(forKey: "mtm_shortcuts_autoswap_enabled") }
+        set { defaults.set(newValue, forKey: "mtm_shortcuts_autoswap_enabled") }
+    }
+
     // MARK: - Strictly Device-Local Schedules (Scoped per Account + Active Extension Mirror)
 
     private func scheduleKey(for email: String) -> String {

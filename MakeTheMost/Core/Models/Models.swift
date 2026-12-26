@@ -344,6 +344,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
     public var challengeCategory: ChallengeCategory
     public var challengeDifficulty: ChallengeDifficulty
     public var isEnabled: Bool
+    public var usesShortcutsAutoSwap: Bool
     public var selectionTokenData: Data? // Local iOS opaque FamilyActivitySelection data
     
     public init(
@@ -361,6 +362,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         challengeCategory: ChallengeCategory = .faithScripture,
         challengeDifficulty: ChallengeDifficulty = .easy,
         isEnabled: Bool = true,
+        usesShortcutsAutoSwap: Bool = false,
         selectionTokenData: Data? = nil
     ) {
         self.id = id
@@ -377,6 +379,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.challengeCategory = challengeCategory
         self.challengeDifficulty = challengeDifficulty
         self.isEnabled = isEnabled
+        self.usesShortcutsAutoSwap = usesShortcutsAutoSwap
         self.selectionTokenData = selectionTokenData
     }
     
@@ -396,6 +399,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         case challengeCategory
         case challengeDifficulty
         case isEnabled
+        case usesShortcutsAutoSwap
         case selectionTokenData
     }
     
@@ -426,6 +430,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.challengeCategory = ChallengeCategory(rawValue: rawCat) ?? .faithScripture
         self.challengeDifficulty = (try? c.decode(ChallengeDifficulty.self, forKey: .challengeDifficulty)) ?? .easy
         self.isEnabled = (try? c.decode(Bool.self, forKey: .isEnabled)) ?? true
+        self.usesShortcutsAutoSwap = (try? c.decode(Bool.self, forKey: .usesShortcutsAutoSwap)) ?? false
         self.selectionTokenData = try? c.decodeIfPresent(Data.self, forKey: .selectionTokenData)
     }
     
@@ -445,6 +450,7 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         try c.encode(challengeCategory.rawValue, forKey: .challengeCategory)
         try c.encode(challengeDifficulty.rawValue, forKey: .challengeDifficulty)
         try c.encode(isEnabled, forKey: .isEnabled)
+        try c.encode(usesShortcutsAutoSwap, forKey: .usesShortcutsAutoSwap)
         try c.encodeIfPresent(selectionTokenData, forKey: .selectionTokenData)
     }
     

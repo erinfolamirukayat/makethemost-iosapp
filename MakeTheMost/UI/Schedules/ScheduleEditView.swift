@@ -55,6 +55,7 @@ public struct RuleSetupView: View {
     @State private var showAddCustomCardSheet: Bool = false
     @State private var showShortcutsSetupSheet: Bool = false
     @State private var didOpenShortcutsInWizard: Bool = false
+    @State private var usesShortcutsAutoSwap: Bool = AppGroupStorage.shared.isShortcutsAutoSwapEnabled
     @State private var editingTimePicker: ActiveTimePickerType? = nil
     
     private enum ActiveTimePickerType: Identifiable {
@@ -109,6 +110,7 @@ public struct RuleSetupView: View {
             _ruleName = State(initialValue: existing.name)
             _startTimeMinutes = State(initialValue: existing.startTimeMinutes)
             _endTimeMinutes = State(initialValue: existing.endTimeMinutes)
+            _usesShortcutsAutoSwap = State(initialValue: existing.usesShortcutsAutoSwap || AppGroupStorage.shared.isShortcutsAutoSwapEnabled)
         } else {
             // Brand-new schedule ALWAYS starts with 0 apps selected (isolated from any other schedule!)
             _localActivitySelection = State(initialValue: FamilyActivitySelection())
@@ -333,6 +335,8 @@ public struct RuleSetupView: View {
                 selectedAppsSummary: selectedAppsSummaryForShortcuts,
                 onOpenedShortcuts: {
                     didOpenShortcutsInWizard = true
+                    usesShortcutsAutoSwap = true
+                    AppGroupStorage.shared.isShortcutsAutoSwapEnabled = true
                 }
             )
         }
@@ -742,6 +746,25 @@ public struct RuleSetupView: View {
                             .cornerRadius(11)
                         }
                         .buttonStyle(.plain)
+                        
+                        Toggle(isOn: Binding(
+                            get: { usesShortcutsAutoSwap },
+                            set: { newVal in
+                                usesShortcutsAutoSwap = newVal
+                                AppGroupStorage.shared.isShortcutsAutoSwapEnabled = newVal
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Shortcuts Set Up (Hide iOS Screen Time Screen)")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .foregroundColor(palette.textPrimary)
+                                Text("Turn ON once your apps are added in Shortcuts so the plain iOS Screen Time screen is skipped.")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(palette.textSecondary)
+                            }
+                        }
+                        .tint(palette.primary)
+                        .padding(.top, 4)
                     }
                     .padding(13)
                     .background(palette.card)
@@ -1023,8 +1046,12 @@ public struct RuleSetupView: View {
                 challengeCategory: challengeCategory ?? .faithScripture,
                 challengeDifficulty: challengeDifficulty,
                 isEnabled: true,
+                usesShortcutsAutoSwap: (resolvedAction == .directAppSwap) && usesShortcutsAutoSwap,
                 selectionTokenData: tokenData
             )
+            if resolvedAction == .directAppSwap {
+                AppGroupStorage.shared.isShortcutsAutoSwapEnabled = usesShortcutsAutoSwap
+            }
             onSaveSchedule(schedule)
         }
     }
