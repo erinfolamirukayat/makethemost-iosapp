@@ -245,27 +245,27 @@ public struct ScheduleDetailsModal: View {
                         }
                     }
                     
-                    // 2. Redirection Behavior
+                    // 2. Focus Hub Experiences
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("REDIRECTION BEHAVIOR")
+                        Text("PURPOSEFUL FOCUS HUB")
                             .font(.system(size: 11, weight: .heavy))
                             .foregroundColor(palette.textSecondary)
                             .tracking(0.5)
                         
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(schedule.defaultAction.displayName)
-                                .font(.system(size: 13, weight: .bold))
+                        VStack(alignment: .leading, spacing: 4) {
+                            let experiencesSummary = schedule.hubExperiences
+                                .map { "\($0.emoji) \($0.shortTitle)" }
+                                .joined(separator: " • ")
+                            Text(experiencesSummary)
+                                .font(.system(size: 13.5, weight: .bold))
                                 .foregroundColor(palette.textPrimary)
                             
-                            if schedule.defaultAction == .directAppSwap {
-                                let labels = (schedule.defaultReplacementLabel ?? "YouVersion Bible")
-                                    .split(separator: "|")
-                                    .map { PresetCatalog.cleanAppLabel(String($0)) }
-                                    .joined(separator: ", ")
-                                Text("Replacement: \(labels)")
+                            if schedule.hubExperiences.contains(.languageSpark) {
+                                Text("Language: \(schedule.languageSparkLanguage.flagEmoji) \(schedule.languageSparkLanguage.displayName)")
                                     .font(.system(size: 12))
                                     .foregroundColor(palette.textSecondary)
-                            } else {
+                            }
+                            if schedule.hubExperiences.contains(.customMotivationPrompt) {
                                 Text("Prompts: \(schedule.defaultMotivationCards.joined(separator: ", "))")
                                     .font(.system(size: 12))
                                     .foregroundColor(palette.textSecondary)

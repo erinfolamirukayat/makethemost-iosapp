@@ -1,40 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// Reliably launches an external replacement app URL scheme even when MakeTheMost is mid-transition
-/// from background/notification activation (`applicationState == .inactive` -> `.active`).
-fileprivate enum ReplacementAppLauncher {
-    static func openReliably(_ url: URL, onOpened: (() -> Void)? = nil) {
-        let attemptOpen = {
-            UIApplication.shared.open(url, options: [:]) { success in
-                if success {
-                    onOpened?()
-                } else {
-                    // One short retry in case SpringBoard was still finishing foreground transition
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        UIApplication.shared.open(url, options: [:]) { retrySuccess in
-                            if retrySuccess {
-                                onOpened?()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        if UIApplication.shared.applicationState == .active {
-            attemptOpen()
-        } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                attemptOpen()
-            }
-        }
-    }
-}
-
-/// 5-Second Mindful Redirection Notice & Clean Interception / Motivation Card Screens
-/// Mirroring Android v1.0.4 `RedirectNoticeScreen.kt` & `InterceptScreen.kt` 1:1.
-/// Note (Update 6): Zero compliance reminder text/box above the single clean bordered `Bypass via ...` button.
+/// 5-Second Mindful Redirection Notice -> Seamless In-App MakeTheMost Focus Hub Transition!
+/// After 5 seconds on the redirection countdown, transitions directly inside MakeTheMost into the user's
+/// chosen Focus Hub experience (e.g., YouVersion-style Verse of the Day, Language Spark, Book Insight,
+/// Quick Note, 60s Reset, or Personal Prompt), with an optional 1-tap launch button for installed companion apps.
 public struct InterceptFlowContainerView: View {
     @EnvironmentObject var appState: AppState
     
@@ -42,7 +12,8 @@ public struct InterceptFlowContainerView: View {
     public let matchedTargetName: String
     public let skipCountdownNotice: Bool
     
-    @State private var showFinalInterceptCard: Bool
+    @State private var showHubExperience: Bool
+    @State private var chosenExperience: HubExperienceType
     @State private var cancelledForChallenge: Bool = false
     
     public init(
@@ -53,14 +24,16 @@ public struct InterceptFlowContainerView: View {
         self.schedule = schedule
         self.matchedTargetName = matchedTargetName
         self.skipCountdownNotice = skipCountdownNotice
-        _showFinalInterceptCard = State(initialValue: skipCountdownNotice)
+        _showHubExperience = State(initialValue: skipCountdownNotice)
+        _chosenExperience = State(initialValue: schedule.pickRandomHubExperience())
     }
     
     public var body: some View {
         Group {
-            if !showFinalInterceptCard {
+            if !showHubExperience {
                 RedirectNoticeView(
                     schedule: schedule,
+                    chosenExperience: chosenExperience,
                     matchedTargetName: matchedTargetName,
                     onCountdownFinished: {
                         if !ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: appState.schedules) {
@@ -71,31 +44,24 @@ public struct InterceptFlowContainerView: View {
                             return
                         }
                         guard !cancelledForChallenge else { return }
-                        
-                        // For Direct App Swap, launch the installed replacement app directly at 0s with ZERO extra button tap!
-                        if schedule.defaultAction == .directAppSwap {
-                            let picked = schedule.pickRandomReplacementApp()
-                            if let url = URL(string: picked.scheme), UIApplication.shared.canOpenURL(url) {
-                                ReplacementAppLauncher.openReliably(url) {
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                                        appState.currentScreen = .dashboard
-                                    }
-                                }
-                                return
-                            }
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            showHubExperience = true
                         }
-                        
+                    },
+                    onOpenImmediately: {
                         withAnimation(.easeInOut(duration: 0.2)) {
-                            showFinalInterceptCard = true
+                            showHubExperience = true
                         }
                     },
                     onStartChallengeBypass: startChallengeSingleTap
                 )
             } else {
-                InterceptCardScreenView(
+                ProductivityHubExperienceScreen(
                     schedule: schedule,
-                    matchedTargetName: matchedTargetName,
-                    onCloseToDashboard: {
+                    initialExperience: chosenExperience,
+                    interceptedTargetName: matchedTargetName,
+                    isInterceptionContext: true,
+                    onClose: {
                         appState.currentScreen = .dashboard
                     },
                     onStartChallengeBypass: startChallengeSingleTap
@@ -109,7 +75,6 @@ public struct InterceptFlowContainerView: View {
     
     private func startChallengeSingleTap() {
         cancelledForChallenge = true
-        // If the user left the Redirection screen open past the schedule end time, don't start a challenge or 15-min unlock!
         guard ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: appState.schedules) else {
             ScreenTimeManager.shared.clearExpiredOrInactiveRewardWindow()
             ScreenTimeManager.shared.liftShields()
@@ -117,7 +82,6 @@ public struct InterceptFlowContainerView: View {
             appState.showToast("Schedule has ended — apps are already unlocked.")
             return
         }
-        // Single-tap straight into ChallengeScreen without resetting back to Redirection!
         appState.currentScreen = .challenge(
             targetId: "ALL_APPS",
             targetName: matchedTargetName,
@@ -127,13 +91,15 @@ public struct InterceptFlowContainerView: View {
     }
 }
 
-// MARK: - 5-Second Mindful Redirection Notice (Mirrors RedirectNoticeScreen.kt)
+// MARK: - 5-Second Mindful Redirection Notice
 
 private struct RedirectNoticeView: View {
     @Environment(\.mtmPalette) private var palette
     let schedule: MakeTheMostSchedule
+    let chosenExperience: HubExperienceType
     let matchedTargetName: String
     let onCountdownFinished: () -> Void
+    let onOpenImmediately: () -> Void
     let onStartChallengeBypass: () -> Void
     
     @State private var progress: CGFloat = 0.0
@@ -154,7 +120,7 @@ private struct RedirectNoticeView: View {
                 
                 Spacer()
                 
-                Text("Habit Redirection")
+                Text("Focus Hub")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(palette.primary)
                     .padding(.horizontal, 9)
@@ -174,12 +140,12 @@ private struct RedirectNoticeView: View {
                         .overlay(
                             Circle().stroke(palette.primary.opacity(0.6), lineWidth: 2)
                         )
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 36, weight: .bold))
+                    Image(systemName: chosenExperience.sfSymbol)
+                        .font(.system(size: 33, weight: .bold))
                         .foregroundColor(palette.primary)
                 }
                 
-                Text("MakeTheMost is redirecting you to help you stay more productive and purposeful.")
+                Text("Take a breath — MakeTheMost is opening your Focus Hub instead.")
                     .font(.system(size: 20, weight: .heavy))
                     .foregroundColor(palette.textPrimary)
                     .multilineTextAlignment(.center)
@@ -196,7 +162,7 @@ private struct RedirectNoticeView: View {
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(palette.primary)
                         
-                        Text(schedule.defaultAction == .directAppSwap ? schedule.swapAppLabel : "Motivation Card")
+                        Text("\(chosenExperience.emoji) \(chosenExperience.shortTitle)")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(palette.primary)
                     }
@@ -213,13 +179,23 @@ private struct RedirectNoticeView: View {
                     }
                     .frame(height: 5)
                     
-                    Text(
-                        schedule.defaultAction == .directAppSwap
-                        ? "Opening \(schedule.swapAppLabel) in \(secondsRemaining)s..."
-                        : "Opening motivation card in \(secondsRemaining)s..."
-                    )
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(palette.textSecondary)
+                    HStack {
+                        Text("Opening \(chosenExperience.shortTitle) in \(secondsRemaining)s...")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(palette.textSecondary)
+                        
+                        Spacer()
+                        
+                        Button(action: {
+                            isActive = false
+                            onOpenImmediately()
+                        }) {
+                            Text("Open Now →")
+                                .font(.system(size: 12, weight: .heavy))
+                                .foregroundColor(palette.primary)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(16)
                 .frostedCardStyle()
@@ -263,208 +239,6 @@ private struct RedirectNoticeView: View {
                 isActive = false
                 onCountdownFinished()
             }
-        }
-    }
-}
-
-// MARK: - Intercept Card & Missing Replacement App Fallback (Mirrors InterceptScreen.kt)
-
-private struct InterceptCardScreenView: View {
-    @Environment(\.mtmPalette) private var palette
-    let schedule: MakeTheMostSchedule
-    let matchedTargetName: String
-    let onCloseToDashboard: () -> Void
-    let onStartChallengeBypass: () -> Void
-    
-    @State private var chosenReplacement: (scheme: String, label: String) = ("youversion://", "YouVersion Bible")
-    @State private var isReplacementAppMissing: Bool = false
-    @State private var activePromptCard: String = "Pray"
-    
-    var body: some View {
-        VStack {
-            // Top Interception Pill
-            VStack(spacing: 6) {
-                Text("MAKETHEMOST MODE • INTERCEPTED \(matchedTargetName.uppercased())")
-                    .font(.system(size: 11, weight: .heavy))
-                    .foregroundColor(palette.primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(palette.primary.opacity(0.18))
-                    .clipShape(Capsule())
-                
-                Text(schedule.name)
-                    .font(.system(size: 13))
-                    .foregroundColor(palette.textSecondary)
-            }
-            
-            Spacer()
-            
-            if schedule.defaultAction == .directAppSwap && isReplacementAppMissing {
-                // Missing Replacement App Fallback Card
-                VStack(spacing: 14) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 40))
-                        .foregroundColor(palette.primary)
-                    
-                    Text("Make The Most of this time")
-                        .font(.system(size: 26, weight: .heavy))
-                        .foregroundColor(palette.textPrimary)
-                        .multilineTextAlignment(.center)
-                    
-                    Text("You reached for \(matchedTargetName). Pause and invest these minutes intentionally instead.")
-                        .font(.system(size: 14))
-                        .foregroundColor(palette.textSecondary)
-                        .multilineTextAlignment(.center)
-                    
-                    // Red Crimson Warning Box
-                    Text("The selected replacement app (\(chosenReplacement.label)) doesn't exist on this device.")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(palette.error)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(2)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity)
-                        .background(palette.error.opacity(0.12))
-                        .cornerRadius(12)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(palette.error.opacity(0.4), lineWidth: 1)
-                        )
-                    
-                    Button(action: onCloseToDashboard) {
-                        Text("I'll Make The Most of Now")
-                            .primaryButtonStyle()
-                    }
-                    .padding(.top, 6)
-                }
-                .padding(26)
-                .background(palette.card)
-                .cornerRadius(26)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26)
-                        .stroke(palette.primary.opacity(0.6), lineWidth: 1.5)
-                )
-            } else if schedule.defaultAction == .directAppSwap {
-                // Direct App Swap Installed Card
-                VStack(spacing: 14) {
-                    Image(systemName: "arrow.up.forward.app.fill")
-                        .font(.system(size: 44))
-                        .foregroundColor(palette.primary)
-                    
-                    Text("Direct App Swap Triggered")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(palette.primary)
-                    
-                    Text(chosenReplacement.label)
-                        .font(.system(size: 26, weight: .heavy))
-                        .foregroundColor(palette.textPrimary)
-                        .multilineTextAlignment(.center)
-                    
-                    Text("Instead of opening \(matchedTargetName), MakeTheMost redirects your attention to \(chosenReplacement.label).")
-                        .font(.system(size: 14))
-                        .foregroundColor(palette.textSecondary)
-                        .multilineTextAlignment(.center)
-                    
-                    Button(action: launchReplacementApp) {
-                        Text("Open \(chosenReplacement.label) Now")
-                            .primaryButtonStyle()
-                    }
-                    .padding(.top, 8)
-                }
-                .padding(26)
-                .background(palette.card)
-                .cornerRadius(26)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26)
-                        .stroke(palette.primary.opacity(0.6), lineWidth: 1.5)
-                )
-            } else {
-                // Motivation Card View
-                VStack(spacing: 14) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 40))
-                        .foregroundColor(palette.warning)
-                    
-                    Text("MOTIVATION CARD")
-                        .font(.system(size: 12, weight: .heavy))
-                        .foregroundColor(palette.warning)
-                    
-                    Text("\"\(activePromptCard)\"")
-                        .font(.system(size: 28, weight: .heavy))
-                        .foregroundColor(palette.textPrimary)
-                        .multilineTextAlignment(.center)
-                    
-                    Text("You reached for \(matchedTargetName). Pause and do this restorative habit instead.")
-                        .font(.system(size: 14))
-                        .foregroundColor(palette.textSecondary)
-                        .multilineTextAlignment(.center)
-                    
-                    Button(action: onCloseToDashboard) {
-                        Text("I'll Do This Now")
-                            .primaryButtonStyle()
-                    }
-                    .padding(.top, 8)
-                }
-                .padding(26)
-                .background(palette.card)
-                .cornerRadius(26)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26)
-                        .stroke(palette.warning.opacity(0.6), lineWidth: 1.5)
-                )
-            }
-            
-            Spacer()
-            
-            // Single clean bordered Bypass action button (no compliance reminder wrapper above it)
-            Button(action: onStartChallengeBypass) {
-                HStack(spacing: 6) {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 14))
-                    Text("Bypass via \(schedule.challengeCategory.displayName) (\(schedule.challengeDifficulty.displayName))")
-                        .font(.system(size: 13, weight: .bold))
-                }
-                .foregroundColor(palette.warning)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(palette.card)
-                .cornerRadius(14)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(palette.border, lineWidth: 1)
-                )
-            }
-        }
-        .padding(24)
-        .background(palette.background.ignoresSafeArea())
-        .onAppear {
-            let cards = schedule.defaultMotivationCards.isEmpty ? ["Pray", "Study the Bible"] : schedule.defaultMotivationCards
-            activePromptCard = cards.randomElement() ?? "Pray"
-            
-            let picked = schedule.pickRandomReplacementApp()
-            chosenReplacement = picked
-            
-            if schedule.defaultAction == .directAppSwap {
-                if let url = URL(string: picked.scheme), UIApplication.shared.canOpenURL(url) {
-                    isReplacementAppMissing = false
-                    ReplacementAppLauncher.openReliably(url) {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            onCloseToDashboard()
-                        }
-                    }
-                } else {
-                    isReplacementAppMissing = true
-                }
-            }
-        }
-    }
-    
-    private func launchReplacementApp() {
-        if let url = URL(string: chosenReplacement.scheme), UIApplication.shared.canOpenURL(url) {
-            UIApplication.shared.open(url)
-        } else {
-            isReplacementAppMissing = true
         }
     }
 }

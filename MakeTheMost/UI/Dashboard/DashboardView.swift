@@ -8,6 +8,7 @@ public struct DashboardView: View {
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
     
     @State private var showProfileScreen: Bool = false
+    @State private var showFocusHubSheet: Bool = false
     @State private var showTroubleshootingSheet: Bool = false
     @State private var viewingScheduleDetails: MakeTheMostSchedule? = nil
     @State private var currentTime: Date = Date()
@@ -67,6 +68,26 @@ public struct DashboardView: View {
                         }
                         
                         Spacer()
+                        
+                        // Subtle Focus Hub Pill Launcher (Uncluttered access to Verse of the Day, Quick Notes, etc.)
+                        Button(action: { showFocusHubSheet = true }) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 12, weight: .bold))
+                                Text("Focus Hub")
+                                    .font(.system(size: 12.5, weight: .heavy))
+                            }
+                            .foregroundColor(palette.primary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 36)
+                            .background(palette.alertSuccessBg)
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule().stroke(palette.alertSuccessBorder, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 6)
                         
                         // Single 40pt Circular Profile Avatar Button (FrostedCard fill, 1pt border)
                         Button(action: { showProfileScreen = true }) {
@@ -256,6 +277,14 @@ public struct DashboardView: View {
             }
             .sheet(isPresented: $showTroubleshootingSheet, onDismiss: refreshBannerState) {
                 TroubleshootingModalView()
+            }
+            .fullScreenCover(isPresented: $showFocusHubSheet) {
+                ProductivityHubExperienceScreen(
+                    schedule: appState.schedules.first,
+                    isInterceptionContext: false,
+                    onClose: { showFocusHubSheet = false }
+                )
+                .environmentObject(appState)
             }
             .sheet(item: $viewingScheduleDetails) { schedule in
                 ScheduleDetailsModal(schedule: schedule) {

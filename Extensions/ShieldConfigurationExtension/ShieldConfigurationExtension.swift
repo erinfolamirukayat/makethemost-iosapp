@@ -112,8 +112,9 @@ public class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         if let schedule = activeSchedule {
             let shortChallenge = shortChallengeLabel(for: schedule.challengeCategory)
             secondaryButtonText = "15-Min Bypass • \(shortChallenge)"
+            let hubExp = schedule.pickRandomHubExperience()
             
-            if schedule.defaultAction == .motivationCard {
+            if hubExp == .customMotivationPrompt {
                 let cards = schedule.defaultMotivationCards.isEmpty
                     ? ["Pray", "Take a brisk walk"]
                     : schedule.defaultMotivationCards
@@ -122,10 +123,9 @@ public class ShieldConfigurationExtension: ShieldConfigurationDataSource {
                 subtitleText = "\n“\(pickedCard)”\n\n\(cleanTarget) is paused — do this restorative habit instead.\n"
                 primaryButtonText = "I'll Do This Now"
             } else {
-                let pickedApp = schedule.pickRandomReplacementApp()
-                titleText = "Pause & Redirect"
-                subtitleText = "\n\(cleanTarget) is paused during \(schedule.name).\nSwitch into \(pickedApp.label) instead.\n"
-                primaryButtonText = "Open \(pickedApp.label)"
+                titleText = "Pause & Reset"
+                subtitleText = "\n\(cleanTarget) is paused during \(schedule.name).\nOpen \(hubExp.shortTitle) in your Focus Hub instead.\n"
+                primaryButtonText = "Open \(hubExp.shortTitle)"
             }
         } else {
             let fallback = storage.loadShieldConfig()

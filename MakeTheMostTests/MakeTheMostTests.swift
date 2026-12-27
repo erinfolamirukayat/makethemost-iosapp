@@ -571,4 +571,91 @@ final class MakeTheMostTests: XCTestCase {
         storage.clearActiveBypasses()
         XCTAssertFalse(storage.isRewardWindowActive())
     }
+
+    // MARK: - 11. Productivity Hub Experiences, Legacy Schedule Migration, & Quick Notes Persistence
+
+    func testProductivityHubLegacyScheduleMigrationAndCustomPrompts() throws {
+        // Legacy Direct App Swap with Duolingo -> migrates to .languageSpark
+        let legacyDuolingoJson = """
+        {
+            "id": "sched-duo",
+            "name": "Morning Language",
+            "defaultAction": "DIRECT_APP_SWAP",
+            "defaultReplacementPackage": "duolingo://",
+            "defaultReplacementLabel": "Duolingo",
+            "defaultMotivationCards": ["Pray"],
+            "startTimeMinutes": 540,
+            "endTimeMinutes": 1020
+        }
+        """.data(using: .utf8)!
+        let decodedDuo = try JSONDecoder().decode(MakeTheMostSchedule.self, from: legacyDuolingoJson)
+        XCTAssertEqual(decodedDuo.hubExperiences, [.languageSpark])
+
+        // Legacy Motivation Card with custom user text -> migrates to .customMotivationPrompt preserving custom text
+        let legacyCustomCardJson = """
+        {
+            "id": "sched-custom",
+            "name": "Evening Focus",
+            "defaultAction": "MOTIVATION_CARD",
+            "defaultMotivationCards": ["Practice guitar for 10 mins", "Call Mom"],
+            "startTimeMinutes": 1140,
+            "endTimeMinutes": 1320
+        }
+        """.data(using: .utf8)!
+        let decodedCustom = try JSONDecoder().decode(MakeTheMostSchedule.self, from: legacyCustomCardJson)
+        XCTAssertEqual(decodedCustom.hubExperiences, [.customMotivationPrompt])
+        XCTAssertEqual(decodedCustom.defaultMotivationCards, ["Practice guitar for 10 mins", "Call Mom"])
+
+        // New multi-experience Hub schedule round-trip encoding
+        let hubSchedule = MakeTheMostSchedule(
+            name: "Deep Work Hub",
+            defaultAction: .productivityHub,
+            defaultMotivationCards: ["My custom goal check-in"],
+            hubExperiences: [.verseOfTheDay, .languageSpark, .customMotivationPrompt],
+            languageSparkLanguage: .yoruba
+        )
+        let encoded = try JSONEncoder().encode(hubSchedule)
+        let roundTripped = try JSONDecoder().decode(MakeTheMostSchedule.self, from: encoded)
+        XCTAssertEqual(roundTripped.hubExperiences, [.verseOfTheDay, .languageSpark, .customMotivationPrompt])
+        XCTAssertEqual(roundTripped.languageSparkLanguage, .yoruba)
+        XCTAssertEqual(roundTripped.defaultMotivationCards, ["My custom goal check-in"])
+    }
+
+    func testProductivityHubLibrariesAndQuickNotesStorage() {
+        // Verify Verse of the Day & Book Insights are non-empty and rotate cleanly
+        let v0 = ProductivityHubLibrary.verseForToday(offset: 0)
+        let v1 = ProductivityHubLibrary.verseForToday(offset: 1)
+        XCTAssertFalse(v0.verseText.isEmpty)
+        XCTAssertNotEqual(v0.reference, v1.reference)
+
+        let b0 = ProductivityHubLibrary.bookInsightForToday(offset: 0)
+        let b1 = ProductivityHubLibrary.bookInsightForToday(offset: 1)
+        XCTAssertFalse(b0.insightBody.isEmpty)
+        XCTAssertNotEqual(b0.title, b1.title)
+
+        // Verify all 5 Language Spark languages include valid quiz options containing the exact correct meaning
+        for lang in LanguageSparkLanguage.allCases {
+            let card = ProductivityHubLibrary.languageCard(for: lang, offset: 0)
+            XCTAssertFalse(card.phrase.isEmpty)
+            XCTAssertTrue(card.quizOptions.contains(card.englishMeaning), "Missing correct answer in quiz options for \(lang.displayName)")
+        }
+
+        // Verify Quick Notes & Saved Verses persistence
+        let suiteName = "com.makethemost.hub.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let storage = AppGroupStorage(defaults: defaults)
+
+        let afterAdd = storage.saveQuickNote("Finish chapter 3 summary")
+        XCTAssertEqual(afterAdd.count, 1)
+        XCTAssertEqual(afterAdd.first?.text, "Finish chapter 3 summary")
+
+        let afterDelete = storage.deleteQuickNote(id: afterAdd[0].id)
+        XCTAssertTrue(afterDelete.isEmpty)
+
+        XCTAssertTrue(storage.toggleSavedVerseReference(v0.reference))
+        XCTAssertTrue(storage.savedVerseReferences.contains(v0.reference))
+        XCTAssertFalse(storage.toggleSavedVerseReference(v0.reference))
+        XCTAssertFalse(storage.savedVerseReferences.contains(v0.reference))
+    }
 }

@@ -38,8 +38,8 @@ public struct PerformAppSwapIntent: AppIntent {
         let schedules = storage.loadSchedules()
         let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: schedules)
         
-        // Ensure duplicate system Screen Time app shield isn't covering Direct App Swap schedules
-        if let matched = decision.matchedSchedule, matched.defaultAction == .directAppSwap {
+        // Ensure duplicate system Screen Time app shield isn't covering Shortcuts-enabled schedules
+        if decision.matchedSchedule != nil {
             let store = ManagedSettingsStore()
             store.shield.applications = nil
             store.shield.applicationCategories = nil

@@ -134,11 +134,13 @@ public enum AuthValidators {
 public enum InterceptionAction: String, Codable, CaseIterable {
     case directAppSwap = "DIRECT_APP_SWAP"
     case motivationCard = "MOTIVATION_CARD"
+    case productivityHub = "PRODUCTIVITY_HUB"
     
     public var displayName: String {
         switch self {
         case .directAppSwap: return "Direct App Swap"
         case .motivationCard: return "Motivation Card"
+        case .productivityHub: return "Productivity Hub"
         }
     }
     
@@ -148,7 +150,202 @@ public enum InterceptionAction: String, Codable, CaseIterable {
             return "Automatically launch a helpful app (e.g., Bible App) instead"
         case .motivationCard:
             return "Display preset or custom prompt cards (Pray, Take a walk, Drink water)"
+        case .productivityHub:
+            return "Open an instant purposeful experience inside MakeTheMost with optional companion app launch"
         }
+    }
+}
+
+public enum LanguageSparkLanguage: String, Codable, CaseIterable, Identifiable {
+    case spanish = "SPANISH"
+    case french = "FRENCH"
+    case german = "GERMAN"
+    case yoruba = "YORUBA"
+    case italian = "ITALIAN"
+    
+    public var id: String { rawValue }
+    
+    public var displayName: String {
+        switch self {
+        case .spanish: return "Spanish"
+        case .french: return "French"
+        case .german: return "German"
+        case .yoruba: return "Yoruba"
+        case .italian: return "Italian"
+        }
+    }
+    
+    public var flagEmoji: String {
+        switch self {
+        case .spanish: return "🇪🇸"
+        case .french: return "🇫🇷"
+        case .german: return "🇩🇪"
+        case .yoruba: return "🇳🇬"
+        case .italian: return "🇮🇹"
+        }
+    }
+}
+
+public enum HubExperienceType: String, Codable, CaseIterable, Identifiable, Hashable {
+    case verseOfTheDay = "VERSE_OF_THE_DAY"
+    case languageSpark = "LANGUAGE_SPARK"
+    case bookInsight = "BOOK_INSIGHT"
+    case quickNote = "QUICK_NOTE"
+    case sixtySecondReset = "SIXTY_SECOND_RESET"
+    case customMotivationPrompt = "CUSTOM_MOTIVATION_PROMPT"
+    
+    public var id: String { rawValue }
+    
+    public var title: String {
+        switch self {
+        case .verseOfTheDay: return "Verse of the Day"
+        case .languageSpark: return "Language Spark"
+        case .bookInsight: return "1-Minute Book Insight"
+        case .quickNote: return "Quick Note & Gratitude"
+        case .sixtySecondReset: return "60-Second Reset"
+        case .customMotivationPrompt: return "Personal Prompt (Preset or Custom)"
+        }
+    }
+    
+    public var shortTitle: String {
+        switch self {
+        case .verseOfTheDay: return "Verse of the Day"
+        case .languageSpark: return "Language Spark"
+        case .bookInsight: return "Book Insight"
+        case .quickNote: return "Quick Note"
+        case .sixtySecondReset: return "60s Reset"
+        case .customMotivationPrompt: return "Personal Prompt"
+        }
+    }
+    
+    public var subtitle: String {
+        switch self {
+        case .verseOfTheDay:
+            return "YouVersion-style daily Scripture card, brief reflection, and optional Bible app launch"
+        case .languageSpark:
+            return "Interactive daily phrase & 1-tap mini-quiz, plus optional Duolingo / Babbel launch"
+        case .bookInsight:
+            return "1-minute wisdom takeaway on focus & habits, plus optional Kindle / Books launch"
+        case .quickNote:
+            return "Instant distraction-free thought or gratitude pad, plus optional Notes / Notion launch"
+        case .sixtySecondReset:
+            return "Guided 4-4-4 calm breathing & prayer pause to break the social-media urge"
+        case .customMotivationPrompt:
+            return "Choose restorative prompts or type your own custom reminder text"
+        }
+    }
+    
+    public var emoji: String {
+        switch self {
+        case .verseOfTheDay: return "📖"
+        case .languageSpark: return "🌍"
+        case .bookInsight: return "📚"
+        case .quickNote: return "✍️"
+        case .sixtySecondReset: return "🌬️"
+        case .customMotivationPrompt: return "✨"
+        }
+    }
+    
+    public var sfSymbol: String {
+        switch self {
+        case .verseOfTheDay: return "book.pages.fill"
+        case .languageSpark: return "character.bubble.fill"
+        case .bookInsight: return "text.book.closed.fill"
+        case .quickNote: return "square.and.pencil"
+        case .sixtySecondReset: return "wind"
+        case .customMotivationPrompt: return "sparkles"
+        }
+    }
+    
+    /// Ordered candidate companion apps checked via `UIApplication.shared.canOpenURL` on the device.
+    public var companionAppCandidates: [PresetCatalog.ReplacementAppOption] {
+        switch self {
+        case .verseOfTheDay:
+            return [
+                .init(scheme: "youversion://", label: "YouVersion Bible"),
+                .init(scheme: "logos://", label: "Logos Bible"),
+                .init(scheme: "olivetree://", label: "Olive Tree Bible"),
+                .init(scheme: "blb://", label: "Blue Letter Bible"),
+                .init(scheme: "dwell://", label: "Dwell Audio Bible"),
+                .init(scheme: "hallow://", label: "Hallow")
+            ]
+        case .languageSpark:
+            return [
+                .init(scheme: "duolingo://", label: "Duolingo"),
+                .init(scheme: "babbel://", label: "Babbel"),
+                .init(scheme: "anki://", label: "Anki"),
+                .init(scheme: "quizlet://", label: "Quizlet")
+            ]
+        case .bookInsight:
+            return [
+                .init(scheme: "kindle://", label: "Kindle"),
+                .init(scheme: "ibooks://", label: "Apple Books"),
+                .init(scheme: "audible://", label: "Audible"),
+                .init(scheme: "blinkist://", label: "Blinkist"),
+                .init(scheme: "goodreads://", label: "Goodreads"),
+                .init(scheme: "medium://", label: "Medium"),
+                .init(scheme: "substack://", label: "Substack")
+            ]
+        case .quickNote:
+            return [
+                .init(scheme: "mobilenotes://", label: "Apple Notes"),
+                .init(scheme: "notion://", label: "Notion"),
+                .init(scheme: "obsidian://", label: "Obsidian"),
+                .init(scheme: "goodnotes5://", label: "GoodNotes"),
+                .init(scheme: "onenote://", label: "OneNote"),
+                .init(scheme: "evernote://", label: "Evernote"),
+                .init(scheme: "x-apple-reminderkit://", label: "Apple Reminders"),
+                .init(scheme: "todoist://", label: "Todoist")
+            ]
+        case .sixtySecondReset:
+            return [
+                .init(scheme: "calm://", label: "Calm"),
+                .init(scheme: "headspace://", label: "Headspace"),
+                .init(scheme: "hallow://", label: "Hallow"),
+                .init(scheme: "pray://", label: "Pray.com")
+            ]
+        case .customMotivationPrompt:
+            return []
+        }
+    }
+    
+    public static func inferLegacyExperience(
+        action: InterceptionAction,
+        replacementPackages: String?
+    ) -> HubExperienceType {
+        if action == .motivationCard {
+            return .customMotivationPrompt
+        }
+        let lower = (replacementPackages ?? "").lowercased()
+        if lower.contains("duolingo") || lower.contains("babbel") || lower.contains("anki") || lower.contains("quizlet") {
+            return .languageSpark
+        }
+        if lower.contains("kindle") || lower.contains("ibooks") || lower.contains("audible") || lower.contains("blinkist") {
+            return .bookInsight
+        }
+        if lower.contains("mobilenotes") || lower.contains("notion") || lower.contains("obsidian") || lower.contains("goodnotes") {
+            return .quickNote
+        }
+        if lower.contains("calm") || lower.contains("headspace") || lower.contains("pray") {
+            return .sixtySecondReset
+        }
+        return .verseOfTheDay
+    }
+}
+
+public struct QuickHubNote: Identifiable, Codable, Equatable {
+    public var id: String
+    public var text: String
+    public var createdAtMs: Int64
+    
+    public init(
+        id: String = UUID().uuidString,
+        text: String,
+        createdAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        self.id = id
+        self.text = text
+        self.createdAtMs = createdAtMs
     }
 }
 
@@ -337,6 +534,8 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
     public var defaultReplacementPackage: String?
     public var defaultReplacementLabel: String?
     public var defaultMotivationCards: [String]
+    public var hubExperiences: [HubExperienceType]
+    public var languageSparkLanguage: LanguageSparkLanguage
     public var targetConfigs: [InterceptionTargetConfig]
     public var startTimeMinutes: Int
     public var endTimeMinutes: Int
@@ -351,10 +550,12 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         id: String = UUID().uuidString,
         name: String = "Daily Focus",
         applySameChoiceToAll: Bool = true,
-        defaultAction: InterceptionAction = .directAppSwap,
+        defaultAction: InterceptionAction = .productivityHub,
         defaultReplacementPackage: String? = "youversion://",
         defaultReplacementLabel: String? = "Bible App (YouVersion)",
         defaultMotivationCards: [String] = ["Pray", "Study the Bible"],
+        hubExperiences: [HubExperienceType]? = nil,
+        languageSparkLanguage: LanguageSparkLanguage = .spanish,
         targetConfigs: [InterceptionTargetConfig] = [],
         startTimeMinutes: Int = 9 * 60,
         endTimeMinutes: Int = 17 * 60,
@@ -372,6 +573,12 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.defaultReplacementPackage = defaultReplacementPackage
         self.defaultReplacementLabel = defaultReplacementLabel
         self.defaultMotivationCards = defaultMotivationCards
+        if let explicitHub = hubExperiences, !explicitHub.isEmpty {
+            self.hubExperiences = explicitHub
+        } else {
+            self.hubExperiences = [HubExperienceType.inferLegacyExperience(action: defaultAction, replacementPackages: defaultReplacementPackage)]
+        }
+        self.languageSparkLanguage = languageSparkLanguage
         self.targetConfigs = targetConfigs
         self.startTimeMinutes = startTimeMinutes
         self.endTimeMinutes = endTimeMinutes
@@ -391,6 +598,8 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         case defaultReplacementPackage
         case defaultReplacementLabel
         case defaultMotivationCards
+        case hubExperiences
+        case languageSparkLanguage
         case targets
         case targetConfigs
         case startTimeMinutes
@@ -409,13 +618,21 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.name = (try? c.decode(String.self, forKey: .name)) ?? "Daily Focus"
         self.applySameChoiceToAll = (try? c.decode(Bool.self, forKey: .applySameChoiceToAll)) ?? true
         let rawAction = (try? c.decode(String.self, forKey: .defaultAction)) ?? ""
-        self.defaultAction = InterceptionAction(rawValue: rawAction) ?? .directAppSwap
+        let decodedAction = InterceptionAction(rawValue: rawAction) ?? .productivityHub
+        self.defaultAction = decodedAction
         let rawPkg = try? c.decodeIfPresent(String.self, forKey: .defaultReplacementPackage)
         self.defaultReplacementPackage = (rawPkg?.isEmpty == true) ? nil : rawPkg
         let rawLbl = try? c.decodeIfPresent(String.self, forKey: .defaultReplacementLabel)
         self.defaultReplacementLabel = (rawLbl?.isEmpty == true) ? nil : rawLbl
         let cards = (try? c.decode([String].self, forKey: .defaultMotivationCards)) ?? []
         self.defaultMotivationCards = cards.isEmpty ? ["Pray"] : cards
+        if let decodedHub = try? c.decode([HubExperienceType].self, forKey: .hubExperiences), !decodedHub.isEmpty {
+            self.hubExperiences = decodedHub
+        } else {
+            self.hubExperiences = [HubExperienceType.inferLegacyExperience(action: decodedAction, replacementPackages: rawPkg)]
+        }
+        let rawLang = (try? c.decode(String.self, forKey: .languageSparkLanguage)) ?? ""
+        self.languageSparkLanguage = LanguageSparkLanguage(rawValue: rawLang) ?? .spanish
         if let t = try? c.decode([InterceptionTargetConfig].self, forKey: .targets) {
             self.targetConfigs = t
         } else if let t2 = try? c.decode([InterceptionTargetConfig].self, forKey: .targetConfigs) {
@@ -443,6 +660,8 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         try c.encode(defaultReplacementPackage ?? "", forKey: .defaultReplacementPackage)
         try c.encode(defaultReplacementLabel ?? "", forKey: .defaultReplacementLabel)
         try c.encode(defaultMotivationCards, forKey: .defaultMotivationCards)
+        try c.encode(hubExperiences, forKey: .hubExperiences)
+        try c.encode(languageSparkLanguage.rawValue, forKey: .languageSparkLanguage)
         try c.encode(targetConfigs, forKey: .targets)
         try c.encode(startTimeMinutes, forKey: .startTimeMinutes)
         try c.encode(endTimeMinutes, forKey: .endTimeMinutes)
@@ -452,6 +671,20 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         try c.encode(isEnabled, forKey: .isEnabled)
         try c.encode(usesShortcutsAutoSwap, forKey: .usesShortcutsAutoSwap)
         try c.encodeIfPresent(selectionTokenData, forKey: .selectionTokenData)
+    }
+    
+    public func pickRandomHubExperience() -> HubExperienceType {
+        hubExperiences.randomElement() ?? .verseOfTheDay
+    }
+    
+    public var primaryHubExperienceLabel: String {
+        if hubExperiences.isEmpty {
+            return HubExperienceType.verseOfTheDay.shortTitle
+        }
+        if hubExperiences.count == 1 {
+            return hubExperiences[0].shortTitle
+        }
+        return hubExperiences.map(\.shortTitle).joined(separator: ", ")
     }
     
     public func pickRandomReplacementApp() -> (scheme: String, label: String) {

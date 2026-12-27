@@ -33,8 +33,9 @@ public struct RuleSetupView: View {
     @State private var localActivitySelection: FamilyActivitySelection
     @State private var selectedTargets: [InterceptionTargetConfig]
     
-    // Step 3: Redirection & Positive Alternatives (`nil` on new schedule until user actively chooses)
-    @State private var defaultAction: InterceptionAction?
+    // Step 3: Unified Productivity Hub Experiences (1 to 3 experiences + Language Spark choice + Custom Prompts)
+    @State private var selectedHubExperiences: [HubExperienceType]
+    @State private var selectedSparkLanguage: LanguageSparkLanguage
     @State private var defaultReplacementApps: [PresetCatalog.ReplacementAppOption]
     @State private var defaultSelectedCards: [String]
     
@@ -82,7 +83,6 @@ public struct RuleSetupView: View {
         self.onCancel = onCancel
         
         _selectedTargets = State(initialValue: existingSchedule?.targetConfigs ?? [])
-        _defaultAction = State(initialValue: existingSchedule?.defaultAction)
         
         if let existing = existingSchedule {
             if let tokenData = existing.selectionTokenData,
@@ -103,6 +103,8 @@ public struct RuleSetupView: View {
                 let lbl = idx < rawLabels.count ? rawLabels[idx] : "YouVersion Bible"
                 return PresetCatalog.ReplacementAppOption(scheme: scheme, label: lbl)
             }
+            _selectedHubExperiences = State(initialValue: Array(existing.hubExperiences.prefix(3)))
+            _selectedSparkLanguage = State(initialValue: existing.languageSparkLanguage)
             _defaultReplacementApps = State(initialValue: Array(pairs.prefix(3)))
             _defaultSelectedCards = State(initialValue: Array(existing.defaultMotivationCards.prefix(3)))
             _challengeCategory = State(initialValue: existing.challengeCategory)
@@ -114,6 +116,8 @@ public struct RuleSetupView: View {
         } else {
             // Brand-new schedule ALWAYS starts with 0 apps selected (isolated from any other schedule!)
             _localActivitySelection = State(initialValue: FamilyActivitySelection())
+            _selectedHubExperiences = State(initialValue: [])
+            _selectedSparkLanguage = State(initialValue: AppGroupStorage.shared.preferredLanguageSpark)
             _defaultReplacementApps = State(initialValue: [])
             _defaultSelectedCards = State(initialValue: [])
             _challengeCategory = State(initialValue: nil)
@@ -153,10 +157,11 @@ public struct RuleSetupView: View {
         case 2:
             return totalSelectedAppsAndWebsites > 0
         case 3:
-            guard let chosenAction = defaultAction else { return false }
-            return chosenAction == .directAppSwap
-                ? !defaultReplacementApps.isEmpty
-                : !defaultSelectedCards.isEmpty
+            guard !selectedHubExperiences.isEmpty else { return false }
+            if selectedHubExperiences.contains(.customMotivationPrompt) && defaultSelectedCards.isEmpty {
+                return false
+            }
+            return true
         case 4:
             return challengeCategory != nil
         case 5:
@@ -615,236 +620,226 @@ public struct RuleSetupView: View {
         }
     }
     
-    // MARK: - Step 3 of 5: Redirection & Positive Alternatives
+    // MARK: - Step 3 of 5: Unified Focus Hub Experiences (Including Custom User-Typed Prompts)
     
     private var step3AlternativesView: some View {
-        let isSwap = (defaultAction == .directAppSwap)
-        let isCard = (defaultAction == .motivationCard)
-        let installedAll = PresetCatalog.filterInstalledReplacementApps(
-            candidates: PresetCatalog.presetReplacementApps + PresetCatalog.allReplacementApps,
-            currentlySelected: defaultReplacementApps,
-            isSchemeInstalled: isReplacementSchemeInstalledOnDevice
-        ).reduce(into: [PresetCatalog.ReplacementAppOption]()) { acc, item in
-            if !acc.contains(where: { $0.scheme == item.scheme }) {
-                acc.append(item)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Choose purposeful experience")
+                    .font(.system(size: 23, weight: .heavy))
+                    .foregroundColor(palette.textPrimary)
+                
+                Spacer()
+                
+                Text("\(selectedHubExperiences.count)/3")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(palette.primary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(palette.alertSuccessBg)
+                    .clipShape(Capsule())
             }
-        }
-        let topInstalledDropdown = Array(installedAll.prefix(10))
-        let availableReplacements = (topInstalledDropdown + defaultReplacementApps)
-            .reduce(into: [PresetCatalog.ReplacementAppOption]()) { acc, item in
-                if !acc.contains(where: { $0.scheme == item.scheme }) {
-                    acc.append(item)
-                }
-            }
-        
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Select purposeful alternative")
-                .font(.system(size: 24, weight: .heavy))
-                .foregroundColor(palette.textPrimary)
             
-            Text("When you attempt to open a distracting app, choose whether to swap directly to a positive app or display a Motivation Card.")
-                .font(.system(size: 14))
+            Text("Pick 1 to 3 Focus Hub spaces to open immediately inside MakeTheMost whenever you reach for a distracting app.")
+                .font(.system(size: 13.5))
                 .foregroundColor(palette.textSecondary)
                 .lineSpacing(3)
             
-            Spacer().frame(height: 6)
-            
-            // Option 1: Direct App Swap (Immediately presents Apple Shortcuts popup upon selection!)
-            VStack(alignment: .leading, spacing: 14) {
-                Button(action: {
-                    let wasAlreadySwap = (defaultAction == .directAppSwap)
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        defaultAction = .directAppSwap
-                    }
-                    if !wasAlreadySwap {
-                        showShortcutsSetupSheet = true
-                    }
-                }) {
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("⚡ Direct App Swap")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(isSwap ? palette.primary : palette.textPrimary)
-                            Text("Instantly open a positive replacement app (YouVersion Bible, Kindle, Duolingo, Notes) instead.")
-                                .font(.system(size: 13))
-                                .foregroundColor(palette.textSecondary)
-                                .multilineTextAlignment(.leading)
-                                .lineSpacing(2)
-                        }
-                        Spacer()
-                        if isSwap {
-                            Text("✓")
-                                .font(.system(size: 18, weight: .heavy))
-                                .foregroundColor(palette.primary)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                
-                if isSwap {
-                    Divider().background(palette.border.opacity(0.6))
+            VStack(spacing: 10) {
+                ForEach(HubExperienceType.allCases) { experience in
+                    let isSelected = selectedHubExperiences.contains(experience)
+                    let installedCompanions = HubCompanionAppDetector.installedCompanionApps(for: experience)
                     
-                    Text("Select Installed Replacement Apps (1 to 3 apps)")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(palette.textPrimary)
-                    
-                    MultiSelectDropdownBox(
-                        label: defaultReplacementApps.isEmpty
-                            ? "Select at least 1 installed app"
-                            : defaultReplacementApps.map { $0.label }.joined(separator: ", "),
-                        badgeText: "\(defaultReplacementApps.count)/3 selected",
-                        items: availableReplacements,
-                        isItemSelected: { opt in defaultReplacementApps.contains(where: { $0.scheme == opt.scheme }) },
-                        itemLabel: { $0.label },
-                        onToggleItem: toggleReplacementApp,
-                        actionItemLabel: installedAll.count > 10 ? "🔍 Search more installed apps..." : nil,
-                        onActionItemClick: installedAll.count > 10 ? { showReplacementSearchSheet = true } : nil
-                    )
-                    
-                    if defaultReplacementApps.isEmpty {
-                        Text("⚠️ Please select at least 1 replacement app to continue.")
-                            .font(.system(size: 12))
-                            .foregroundColor(palette.warning)
-                    }
-                    
-                    // Prominent In-Wizard Apple Shortcuts Setup for Automatic 0-Tap Redirection
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Label("0-Tap Auto-Swap via Apple Shortcuts", systemImage: "bolt.horizontal.circle.fill")
-                                .font(.system(size: 13.5, weight: .heavy))
-                                .foregroundColor(palette.primary)
-                            
-                            Spacer()
-                            
-                            if didOpenShortcutsInWizard {
-                                Text("✓ Opened")
-                                    .font(.system(size: 10.5, weight: .heavy))
-                                    .foregroundColor(palette.alertSuccessText)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(palette.alertSuccessBg)
-                                    .clipShape(Capsule())
+                    VStack(alignment: .leading, spacing: 12) {
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                toggleHubExperience(experience)
                             }
-                        }
-                        
-                        Text("Add \(selectedAppsSummaryForShortcuts ?? "your distracting apps") to MakeTheMost's Shortcut right now for automatic 0-tap redirection (without Shortcuts, iOS Screen Time requires 2 taps).")
-                            .font(.system(size: 12))
-                            .foregroundColor(palette.textSecondary)
-                            .lineSpacing(2)
-                        
-                        Button(action: { showShortcutsSetupSheet = true }) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "square.stack.3d.up.fill")
-                                    .font(.system(size: 13, weight: .bold))
-                                Text(didOpenShortcutsInWizard ? "Open Apple Shortcuts Again ↗" : "Add Distracting Apps to Apple Shortcuts ↗")
-                                    .font(.system(size: 13, weight: .heavy))
+                        }) {
+                            HStack(alignment: .top, spacing: 12) {
+                                Text(experience.emoji)
+                                    .font(.system(size: 22))
+                                    .padding(.top, 1)
+                                
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(experience.title)
+                                        .font(.system(size: 15.5, weight: .bold))
+                                        .foregroundColor(isSelected ? palette.primary : palette.textPrimary)
+                                        .multilineTextAlignment(.leading)
+                                    
+                                    Text(experience.subtitle)
+                                        .font(.system(size: 12.5))
+                                        .foregroundColor(palette.textSecondary)
+                                        .multilineTextAlignment(.leading)
+                                        .lineSpacing(2)
+                                    
+                                    if let topCompanion = installedCompanions.first {
+                                        Text("✓ Optional 1-tap open: \(topCompanion.label)")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(palette.primary)
+                                            .padding(.top, 2)
+                                    }
+                                }
+                                
+                                Spacer()
+                                
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundColor(isSelected ? palette.primary : palette.textMuted)
                             }
-                            .foregroundColor(palette.buttonOnPrimary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(palette.primary)
-                            .cornerRadius(11)
                         }
                         .buttonStyle(.plain)
                         
-                        Toggle(isOn: Binding(
-                            get: { usesShortcutsAutoSwap },
-                            set: { newVal in
-                                usesShortcutsAutoSwap = newVal
-                                AppGroupStorage.shared.isShortcutsAutoSwapEnabled = newVal
-                            }
-                        )) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Shortcuts Set Up (Hide iOS Screen Time Screen)")
-                                    .font(.system(size: 12.5, weight: .bold))
-                                    .foregroundColor(palette.textPrimary)
-                                Text("Turn ON once your apps are added in Shortcuts so the plain iOS Screen Time screen is skipped.")
-                                    .font(.system(size: 11))
+                        // Inline Target Language Picker when Language Spark is selected
+                        if isSelected && experience == .languageSpark {
+                            Divider().background(palette.border.opacity(0.6))
+                            
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Language to Practice:")
+                                    .font(.system(size: 12, weight: .bold))
                                     .foregroundColor(palette.textSecondary)
+                                
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(LanguageSparkLanguage.allCases) { lang in
+                                            let activeLang = (lang == selectedSparkLanguage)
+                                            Button(action: {
+                                                selectedSparkLanguage = lang
+                                                AppGroupStorage.shared.preferredLanguageSpark = lang
+                                            }) {
+                                                HStack(spacing: 4) {
+                                                    Text(lang.flagEmoji)
+                                                    Text(lang.displayName)
+                                                        .font(.system(size: 12.5, weight: activeLang ? .heavy : .semibold))
+                                                }
+                                                .foregroundColor(activeLang ? palette.buttonOnPrimary : palette.textPrimary)
+                                                .padding(.horizontal, 11)
+                                                .padding(.vertical, 6)
+                                                .background(activeLang ? palette.primary : palette.card)
+                                                .clipShape(Capsule())
+                                                .overlay(
+                                                    Capsule().stroke(activeLang ? palette.primary : palette.border, lineWidth: 1)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
                             }
                         }
-                        .tint(palette.primary)
-                        .padding(.top, 4)
+                        
+                        // Inline Preset + Custom User-Typed Prompts Picker when Personal Prompt is selected
+                        if isSelected && experience == .customMotivationPrompt {
+                            Divider().background(palette.border.opacity(0.6))
+                            
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Select or Type Your Own Prompts (1 to 3)")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .foregroundColor(palette.textPrimary)
+                                
+                                MultiSelectDropdownBox(
+                                    label: defaultSelectedCards.isEmpty
+                                        ? "Select or add a custom prompt"
+                                        : defaultSelectedCards.joined(separator: ", "),
+                                    badgeText: "\(defaultSelectedCards.count)/3",
+                                    items: availableMotivationCards,
+                                    isItemSelected: { card in defaultSelectedCards.contains(card) },
+                                    itemLabel: { $0 },
+                                    onToggleItem: toggleMotivationCard,
+                                    actionItemLabel: "+ Type Your Own Custom Prompt",
+                                    onActionItemClick: { showAddCustomCardSheet = true }
+                                )
+                                
+                                Button(action: { showAddCustomCardSheet = true }) {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "plus.circle.fill")
+                                        Text("+ Type Your Own Custom Prompt")
+                                    }
+                                    .font(.system(size: 12.5, weight: .heavy))
+                                    .foregroundColor(palette.primary)
+                                }
+                                .buttonStyle(.plain)
+                                
+                                if defaultSelectedCards.isEmpty {
+                                    Text("⚠️ Please select or type at least 1 prompt to continue.")
+                                        .font(.system(size: 11.5))
+                                        .foregroundColor(palette.warning)
+                                }
+                            }
+                        }
                     }
-                    .padding(13)
-                    .background(palette.card)
-                    .cornerRadius(12)
+                    .padding(14)
+                    .background(isSelected ? palette.primary.opacity(0.11) : palette.surface)
+                    .cornerRadius(15)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(palette.primary.opacity(0.65), lineWidth: 1.5)
+                        RoundedRectangle(cornerRadius: 15)
+                            .stroke(isSelected ? palette.primary : palette.border, lineWidth: isSelected ? 1.5 : 1)
                     )
                 }
             }
-            .padding(16)
-            .background(isSwap ? palette.primary.opacity(0.12) : palette.surface)
-            .cornerRadius(16)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(isSwap ? palette.primary : palette.border, lineWidth: 1)
-            )
+            .padding(.top, 4)
             
-            // Option 2: Motivation Card
-            VStack(alignment: .leading, spacing: 14) {
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        defaultAction = .motivationCard
+            // Optional 0-Tap Apple Shortcuts Auto-Open Card
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("0-Tap Auto-Open via Apple Shortcuts (Optional)", systemImage: "bolt.horizontal.circle.fill")
+                        .font(.system(size: 13, weight: .heavy))
+                        .foregroundColor(palette.primary)
+                    
+                    Spacer()
+                    
+                    if didOpenShortcutsInWizard || usesShortcutsAutoSwap {
+                        Text("✓ Active")
+                            .font(.system(size: 10.5, weight: .heavy))
+                            .foregroundColor(palette.alertSuccessText)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(palette.alertSuccessBg)
+                            .clipShape(Capsule())
                     }
-                }) {
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("🧘 Motivation Card")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(isCard ? palette.primary : palette.textPrimary)
-                            Text("Pause and display a mindful prompt card (Pray, Drink water, Take a walk) with options to focus.")
-                                .font(.system(size: 13))
-                                .foregroundColor(palette.textSecondary)
-                                .multilineTextAlignment(.leading)
-                                .lineSpacing(2)
-                        }
-                        Spacer()
-                        if isCard {
-                            Text("✓")
-                                .font(.system(size: 18, weight: .heavy))
-                                .foregroundColor(palette.primary)
-                        }
+                }
+                
+                Text("Link \(selectedAppsSummaryForShortcuts ?? "your distracting apps") in Apple Shortcuts so MakeTheMost opens your Focus Hub automatically with 0 taps.")
+                    .font(.system(size: 12))
+                    .foregroundColor(palette.textSecondary)
+                    .lineSpacing(2)
+                
+                Button(action: { showShortcutsSetupSheet = true }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.stack.3d.up.fill")
+                            .font(.system(size: 12.5, weight: .bold))
+                        Text(didOpenShortcutsInWizard ? "Open Apple Shortcuts Again ↗" : "Add Distracting Apps to Apple Shortcuts ↗")
+                            .font(.system(size: 12.5, weight: .heavy))
                     }
+                    .foregroundColor(palette.primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(palette.alertSuccessBg)
+                    .cornerRadius(10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(palette.alertSuccessBorder, lineWidth: 1)
+                    )
                 }
                 .buttonStyle(.plain)
                 
-                if isCard {
-                    Divider().background(palette.border.opacity(0.6))
-                    
-                    Text("Select Motivation Prompts (1 to 3 cards)")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(palette.textPrimary)
-                    
-                    MultiSelectDropdownBox(
-                        label: defaultSelectedCards.isEmpty
-                            ? "Select at least 1 motivation card"
-                            : defaultSelectedCards.joined(separator: ", "),
-                        badgeText: "\(defaultSelectedCards.count)/3 selected",
-                        items: availableMotivationCards,
-                        isItemSelected: { card in defaultSelectedCards.contains(card) },
-                        itemLabel: { $0 },
-                        onToggleItem: toggleMotivationCard,
-                        actionItemLabel: "+ Add Custom Motivation Card",
-                        onActionItemClick: { showAddCustomCardSheet = true }
-                    )
-                    
-                    if defaultSelectedCards.isEmpty {
-                        Text("⚠️ Please select at least 1 motivation card to continue.")
-                            .font(.system(size: 12))
-                            .foregroundColor(palette.warning)
+                Toggle(isOn: Binding(
+                    get: { usesShortcutsAutoSwap },
+                    set: { newVal in
+                        usesShortcutsAutoSwap = newVal
+                        AppGroupStorage.shared.isShortcutsAutoSwapEnabled = newVal
                     }
+                )) {
+                    Text("Shortcuts Set Up (Hide iOS Screen Time Screen)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(palette.textPrimary)
                 }
+                .tint(palette.primary)
+                .padding(.top, 2)
             }
-            .padding(16)
-            .background(isCard ? palette.primary.opacity(0.12) : palette.surface)
-            .cornerRadius(16)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(isCard ? palette.primary : palette.border, lineWidth: 1)
-            )
+            .padding(14)
+            .frostedCardStyle()
+            .padding(.top, 4)
         }
     }
     
@@ -963,6 +958,22 @@ public struct RuleSetupView: View {
         }
     }
     
+    private func toggleHubExperience(_ experience: HubExperienceType) {
+        if let idx = selectedHubExperiences.firstIndex(of: experience) {
+            selectedHubExperiences.remove(at: idx)
+        } else {
+            if selectedHubExperiences.count < 3 {
+                selectedHubExperiences.append(experience)
+            } else {
+                selectedHubExperiences.removeFirst()
+                selectedHubExperiences.append(experience)
+            }
+            if experience == .customMotivationPrompt && defaultSelectedCards.isEmpty {
+                defaultSelectedCards = [availableMotivationCards.first ?? "Pray"]
+            }
+        }
+    }
+    
     private func toggleReplacementApp(_ option: PresetCatalog.ReplacementAppOption) {
         let exists = defaultReplacementApps.contains(where: { $0.scheme == option.scheme })
         if exists {
@@ -1001,13 +1012,10 @@ public struct RuleSetupView: View {
                 currentStep += 1
             }
         } else {
-            let resolvedAction = defaultAction ?? .directAppSwap
-            let finalPkg = defaultReplacementApps.isEmpty
-                ? "youversion://"
-                : defaultReplacementApps.map { $0.scheme }.joined(separator: "|")
-            let finalLbl = defaultReplacementApps.isEmpty
-                ? "YouVersion Bible"
-                : defaultReplacementApps.map { $0.label }.joined(separator: "|")
+            let finalHubExperiences = selectedHubExperiences.isEmpty ? [.verseOfTheDay] : selectedHubExperiences
+            let primaryCompanion = finalHubExperiences.first?.companionAppCandidates.first
+            let finalPkg = primaryCompanion?.scheme ?? "youversion://"
+            let finalLbl = primaryCompanion?.label ?? finalHubExperiences[0].shortTitle
             let finalCards = defaultSelectedCards.isEmpty
                 ? ["Pray", "Study the Bible"]
                 : defaultSelectedCards
@@ -1017,7 +1025,7 @@ public struct RuleSetupView: View {
                     identifier: t.identifier,
                     displayName: t.displayName,
                     isUrl: t.isUrl,
-                    action: resolvedAction,
+                    action: .productivityHub,
                     replacementPackageName: finalPkg,
                     replacementAppLabel: finalLbl,
                     motivationCards: finalCards
@@ -1035,10 +1043,12 @@ public struct RuleSetupView: View {
                 id: existingSchedule?.id ?? UUID().uuidString,
                 name: resolvedName,
                 applySameChoiceToAll: true,
-                defaultAction: resolvedAction,
+                defaultAction: .productivityHub,
                 defaultReplacementPackage: finalPkg,
                 defaultReplacementLabel: finalLbl,
                 defaultMotivationCards: finalCards,
+                hubExperiences: finalHubExperiences,
+                languageSparkLanguage: selectedSparkLanguage,
                 targetConfigs: syncedTargets,
                 startTimeMinutes: startTimeMinutes,
                 endTimeMinutes: endTimeMinutes,
@@ -1046,12 +1056,10 @@ public struct RuleSetupView: View {
                 challengeCategory: challengeCategory ?? .faithScripture,
                 challengeDifficulty: challengeDifficulty,
                 isEnabled: true,
-                usesShortcutsAutoSwap: (resolvedAction == .directAppSwap) && usesShortcutsAutoSwap,
+                usesShortcutsAutoSwap: usesShortcutsAutoSwap,
                 selectionTokenData: tokenData
             )
-            if resolvedAction == .directAppSwap {
-                AppGroupStorage.shared.isShortcutsAutoSwapEnabled = usesShortcutsAutoSwap
-            }
+            AppGroupStorage.shared.isShortcutsAutoSwapEnabled = usesShortcutsAutoSwap
             onSaveSchedule(schedule)
         }
     }

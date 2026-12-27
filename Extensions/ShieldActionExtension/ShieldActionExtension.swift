@@ -57,17 +57,17 @@ public class ShieldActionExtension: ShieldActionDelegate {
         
         switch action {
         case .primaryButtonPressed:
-            if activeSchedule?.defaultAction == .motivationCard {
-                // Motivation Card was already displayed directly on the Screen Time shield;
+            let hubExp = activeSchedule?.pickRandomHubExperience() ?? .verseOfTheDay
+            if hubExp == .customMotivationPrompt && (activeSchedule?.hubExperiences.count ?? 1) == 1 {
+                // Personal Prompt was already displayed directly on the Screen Time shield;
                 // tapping "I'll Do This Now" simply closes the distracting app!
                 completionHandler(.close)
             } else {
-                // Direct App Swap: route into MakeTheMost to launch the replacement app (or missing-app fallback)
-                let label = activeSchedule?.swapAppLabel ?? "Replacement App"
+                // Route directly into MakeTheMost's rich Focus Hub experience!
                 storage.pendingExtensionDestination = "intercept-card"
                 dispatchTransitionNotification(
-                    title: "Open \(label)",
-                    body: "Tap to switch straight into \(label).",
+                    title: "\(hubExp.emoji) Open \(hubExp.shortTitle)",
+                    body: "Tap to open \(hubExp.shortTitle) inside MakeTheMost.",
                     destination: "intercept-card"
                 )
                 completionHandler(.close)

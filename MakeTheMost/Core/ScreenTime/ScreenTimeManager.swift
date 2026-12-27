@@ -189,7 +189,7 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         let globalShortcutsOn = storage.isShortcutsAutoSwapEnabled
         
         for sched in schedulesToMerge {
-            let skipAppShieldForShortcuts = (sched.defaultAction == .directAppSwap) && (sched.usesShortcutsAutoSwap || globalShortcutsOn)
+            let skipAppShieldForShortcuts = sched.usesShortcutsAutoSwap || globalShortcutsOn
             if let data = sched.selectionTokenData,
                let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
                 decodedAnyScheduleTokens = true
@@ -202,7 +202,7 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
             }
         }
         let allSkipAppShield = !schedulesToMerge.isEmpty && schedulesToMerge.allSatisfy {
-            ($0.defaultAction == .directAppSwap) && ($0.usesShortcutsAutoSwap || globalShortcutsOn)
+            $0.usesShortcutsAutoSwap || globalShortcutsOn
         }
         let effectiveAppSelection: FamilyActivitySelection = decodedAnyScheduleTokens
             ? mergedAppSelection

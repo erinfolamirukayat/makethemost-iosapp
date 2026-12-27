@@ -139,6 +139,65 @@ public final class AppGroupStorage {
         defaults.set(cards, forKey: "mtm_custom_motivation_cards")
     }
 
+    // MARK: - Productivity Hub Preferences & Quick Notes
+
+    public var preferredLanguageSpark: LanguageSparkLanguage {
+        get {
+            let raw = defaults.string(forKey: "mtm_hub_language_spark") ?? ""
+            return LanguageSparkLanguage(rawValue: raw) ?? .spanish
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: "mtm_hub_language_spark")
+        }
+    }
+
+    public var savedVerseReferences: Set<String> {
+        get { Set(defaults.stringArray(forKey: "mtm_hub_saved_verses") ?? []) }
+        set { defaults.set(Array(newValue).sorted(), forKey: "mtm_hub_saved_verses") }
+    }
+
+    public func toggleSavedVerseReference(_ reference: String) -> Bool {
+        var current = savedVerseReferences
+        if current.contains(reference) {
+            current.remove(reference)
+            savedVerseReferences = current
+            return false
+        } else {
+            current.insert(reference)
+            savedVerseReferences = current
+            return true
+        }
+    }
+
+    public func loadQuickNotes() -> [QuickHubNote] {
+        guard let data = defaults.data(forKey: "mtm_hub_quick_notes_json"),
+              let notes = try? JSONDecoder().decode([QuickHubNote].self, from: data) else {
+            return []
+        }
+        return notes
+    }
+
+    public func saveQuickNote(_ text: String) -> [QuickHubNote] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return loadQuickNotes() }
+        var notes = loadQuickNotes()
+        notes.insert(QuickHubNote(text: trimmed), at: 0)
+        let capped = Array(notes.prefix(30))
+        if let data = try? JSONEncoder().encode(capped) {
+            defaults.set(data, forKey: "mtm_hub_quick_notes_json")
+        }
+        return capped
+    }
+
+    public func deleteQuickNote(id: String) -> [QuickHubNote] {
+        var notes = loadQuickNotes()
+        notes.removeAll { $0.id == id }
+        if let data = try? JSONEncoder().encode(notes) {
+            defaults.set(data, forKey: "mtm_hub_quick_notes_json")
+        }
+        return notes
+    }
+
     // MARK: - User Account & Offline Cache
 
     public func loadUserAccount() -> UserAccount? {

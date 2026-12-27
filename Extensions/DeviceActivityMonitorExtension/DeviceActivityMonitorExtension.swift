@@ -76,7 +76,7 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         let globalShortcutsOn = storage.isShortcutsAutoSwapEnabled
         
         for sched in activeSchedules {
-            let skipAppShieldForShortcuts = (sched.defaultAction == .directAppSwap) && (sched.usesShortcutsAutoSwap || globalShortcutsOn)
+            let skipAppShieldForShortcuts = sched.usesShortcutsAutoSwap || globalShortcutsOn
             if let data = sched.selectionTokenData,
                let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
                 decodedAny = true
@@ -90,7 +90,7 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         }
         
         let allSkipAppShield = activeSchedules.allSatisfy {
-            ($0.defaultAction == .directAppSwap) && ($0.usesShortcutsAutoSwap || globalShortcutsOn)
+            $0.usesShortcutsAutoSwap || globalShortcutsOn
         }
         
         if decodedAny {
