@@ -622,25 +622,46 @@ final class MakeTheMostTests: XCTestCase {
     }
 
     func testProductivityHubLibrariesAndQuickNotesStorage() {
-        // Verify Verse of the Day & Book Insights are non-empty and rotate cleanly
+        // Verify full 310-item expanded offline pack counts & uniqueness:
+        // - 100 Verse of the Day devotionals
+        // - 150 Language Spark cards (30 per language x 5 languages)
+        // - 60 1-Minute Book Insights
+        XCTAssertEqual(ProductivityHubLibrary.versesOfTheDay.count, 100)
+        XCTAssertEqual(Set(ProductivityHubLibrary.versesOfTheDay.map(\.reference)).count, 100)
+
         let v0 = ProductivityHubLibrary.verseForToday(offset: 0)
         let v1 = ProductivityHubLibrary.verseForToday(offset: 1)
         XCTAssertFalse(v0.verseText.isEmpty)
+        XCTAssertFalse(v0.reflection.isEmpty)
+        XCTAssertFalse(v0.prayerFocus.isEmpty)
         XCTAssertNotEqual(v0.reference, v1.reference)
+
+        XCTAssertEqual(ProductivityHubLibrary.bookInsights.count, 60)
+        XCTAssertEqual(Set(ProductivityHubLibrary.bookInsights.map(\.title)).count, 60)
 
         let b0 = ProductivityHubLibrary.bookInsightForToday(offset: 0)
         let b1 = ProductivityHubLibrary.bookInsightForToday(offset: 1)
         XCTAssertFalse(b0.insightBody.isEmpty)
+        XCTAssertFalse(b0.oneMinuteAction.isEmpty)
         XCTAssertNotEqual(b0.title, b1.title)
 
-        // Verify all 5 Language Spark languages include valid quiz options containing the exact correct meaning
+        // Verify all 5 Language Spark languages have 30 unique cards each (150 total) with valid 3-choice quizzes
+        var totalLanguageCards = 0
         for lang in LanguageSparkLanguage.allCases {
-            let card = ProductivityHubLibrary.languageCard(for: lang, offset: 0)
-            XCTAssertFalse(card.phrase.isEmpty)
-            XCTAssertTrue(card.quizOptions.contains(card.englishMeaning), "Missing correct answer in quiz options for \(lang.displayName)")
-        }
+            let list = ProductivityHubLibrary.languageCards[lang] ?? []
+            XCTAssertEqual(list.count, 30, "Expected 30 flashcards for \(lang.displayName)")
+            XCTAssertEqual(Set(list.map(\.phrase)).count, 30)
+            totalLanguageCards += list.count
 
-        // Verify Quick Notes & Saved Verses persistence
+            for card in list {
+                XCTAssertFalse(card.phrase.isEmpty)
+                XCTAssertEqual(card.quizOptions.count, 3)
+                XCTAssertTrue(card.quizOptions.contains(card.englishMeaning), "Missing correct answer in quiz options for \(lang.displayName): \(card.phrase)")
+            }
+        }
+        XCTAssertEqual(totalLanguageCards, 150)
+
+        // Verify Quick Notes, Saved Verses, and Same-Day Hub Offset persistence
         let suiteName = "com.makethemost.hub.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -657,5 +678,12 @@ final class MakeTheMostTests: XCTestCase {
         XCTAssertTrue(storage.savedVerseReferences.contains(v0.reference))
         XCTAssertFalse(storage.toggleSavedVerseReference(v0.reference))
         XCTAssertFalse(storage.savedVerseReferences.contains(v0.reference))
+
+        // Daily exploration offset remembers within today and resets on a new calendar day
+        XCTAssertEqual(storage.hubDailyOffset(for: "verse", todayIso: "2026-12-27"), 0)
+        XCTAssertEqual(storage.advanceHubDailyOffset(for: "verse", todayIso: "2026-12-27"), 1)
+        XCTAssertEqual(storage.advanceHubDailyOffset(for: "verse", todayIso: "2026-12-27"), 2)
+        XCTAssertEqual(storage.hubDailyOffset(for: "verse", todayIso: "2026-12-27"), 2)
+        XCTAssertEqual(storage.hubDailyOffset(for: "verse", todayIso: "2026-12-28"), 0)
     }
 }

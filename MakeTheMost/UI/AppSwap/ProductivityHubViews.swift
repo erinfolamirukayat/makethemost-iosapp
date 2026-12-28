@@ -300,8 +300,16 @@ private struct CompanionAppLaunchCard: View {
 
 private struct VerseOfTheDayHubCard: View {
     @Environment(\.mtmPalette) private var palette
-    @State private var offset: Int = 0
+    @State private var offset: Int = AppGroupStorage.shared.hubDailyOffset(for: "verse")
     @State private var savedRefs: Set<String> = AppGroupStorage.shared.savedVerseReferences
+    
+    private var totalCount: Int {
+        ProductivityHubLibrary.versesOfTheDay.count
+    }
+    
+    private var displayNumber: Int {
+        ((ProductivityHubLibrary.dayOfYearSeed() + offset) % max(1, totalCount)) + 1
+    }
     
     private var devotion: VerseOfTheDayDevotion {
         ProductivityHubLibrary.verseForToday(offset: offset)
@@ -316,9 +324,9 @@ private struct VerseOfTheDayHubCard: View {
             // Editorial Hero Scripture Card (YouVersion Verse of the Day inspired)
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("VERSE OF THE DAY • \(devotion.themeTag)")
+                    Text("\(devotion.themeTag) • #\(displayNumber)/\(totalCount)")
                         .font(.system(size: 10.5, weight: .heavy))
-                        .tracking(0.8)
+                        .tracking(0.7)
                         .foregroundColor(Color(hex: 0x34D399))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -329,7 +337,7 @@ private struct VerseOfTheDayHubCard: View {
                     
                     Button(action: {
                         withAnimation(.easeInOut(duration: 0.2)) {
-                            offset += 1
+                            offset = AppGroupStorage.shared.advanceHubDailyOffset(for: "verse")
                         }
                     }) {
                         HStack(spacing: 4) {
@@ -459,16 +467,34 @@ private struct VerseOfTheDayHubCard: View {
 private struct LanguageSparkHubCard: View {
     @Environment(\.mtmPalette) private var palette
     @State private var selectedLanguage: LanguageSparkLanguage
-    @State private var offset: Int = 0
+    @State private var offset: Int
     @State private var showTranslation: Bool = false
     @State private var selectedQuizAnswer: String? = nil
+    @State private var shuffledQuizOptions: [String] = []
     
     init(initialLanguage: LanguageSparkLanguage) {
         _selectedLanguage = State(initialValue: initialLanguage)
+        _offset = State(initialValue: AppGroupStorage.shared.hubDailyOffset(for: "lang_\(initialLanguage.rawValue)"))
+    }
+    
+    private var totalForLanguage: Int {
+        ProductivityHubLibrary.languageCards[selectedLanguage]?.count ?? 30
+    }
+    
+    private var displayNumber: Int {
+        ((ProductivityHubLibrary.dayOfYearSeed() + offset) % max(1, totalForLanguage)) + 1
     }
     
     private var card: LanguageSparkCard {
         ProductivityHubLibrary.languageCard(for: selectedLanguage, offset: offset)
+    }
+    
+    private var activeQuizChoices: [String] {
+        shuffledQuizOptions.count == card.quizOptions.count ? shuffledQuizOptions : card.quizOptions
+    }
+    
+    private func refreshShuffledQuiz() {
+        shuffledQuizOptions = card.quizOptions.shuffled()
     }
     
     var body: some View {
@@ -481,9 +507,10 @@ private struct LanguageSparkHubCard: View {
                         Button(action: {
                             selectedLanguage = lang
                             AppGroupStorage.shared.preferredLanguageSpark = lang
-                            offset = 0
+                            offset = AppGroupStorage.shared.hubDailyOffset(for: "lang_\(lang.rawValue)")
                             selectedQuizAnswer = nil
                             showTranslation = false
+                            shuffledQuizOptions = ProductivityHubLibrary.languageCard(for: lang, offset: offset).quizOptions.shuffled()
                         }) {
                             HStack(spacing: 5) {
                                 Text(lang.flagEmoji)
@@ -507,18 +534,19 @@ private struct LanguageSparkHubCard: View {
             // Main Phrase Flashcard
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("\(selectedLanguage.flagEmoji) \(selectedLanguage.displayName.uppercased()) • \(card.categoryTag)")
+                    Text("\(selectedLanguage.flagEmoji) \(selectedLanguage.displayName.uppercased()) • \(card.categoryTag) (#\(displayNumber)/\(totalForLanguage))")
                         .font(.system(size: 10.5, weight: .heavy))
-                        .tracking(0.6)
+                        .tracking(0.5)
                         .foregroundColor(palette.primary)
                     
                     Spacer()
                     
                     Button(action: {
                         withAnimation(.easeInOut(duration: 0.2)) {
-                            offset += 1
+                            offset = AppGroupStorage.shared.advanceHubDailyOffset(for: "lang_\(selectedLanguage.rawValue)")
                             selectedQuizAnswer = nil
                             showTranslation = false
+                            shuffledQuizOptions = ProductivityHubLibrary.languageCard(for: selectedLanguage, offset: offset).quizOptions.shuffled()
                         }
                     }) {
                         HStack(spacing: 4) {
@@ -574,7 +602,7 @@ private struct LanguageSparkHubCard: View {
                     .font(.system(size: 13.5, weight: .bold))
                     .foregroundColor(palette.textPrimary)
                 
-                ForEach(card.quizOptions, id: \.self) { option in
+                ForEach(activeQuizChoices, id: \.self) { option in
                     let isChosen = (selectedQuizAnswer == option)
                     let isCorrectOption = (option == card.englishMeaning)
                     
@@ -622,6 +650,9 @@ private struct LanguageSparkHubCard: View {
             .padding(16)
             .frostedCardStyle()
         }
+        .onAppear {
+            refreshShuffledQuiz()
+        }
     }
 }
 
@@ -629,7 +660,15 @@ private struct LanguageSparkHubCard: View {
 
 private struct BookInsightHubCard: View {
     @Environment(\.mtmPalette) private var palette
-    @State private var offset: Int = 0
+    @State private var offset: Int = AppGroupStorage.shared.hubDailyOffset(for: "insight")
+    
+    private var totalCount: Int {
+        ProductivityHubLibrary.bookInsights.count
+    }
+    
+    private var displayNumber: Int {
+        ((ProductivityHubLibrary.dayOfYearSeed() + offset) % max(1, totalCount)) + 1
+    }
     
     private var insight: BookInsightCard {
         ProductivityHubLibrary.bookInsightForToday(offset: offset)
@@ -639,7 +678,7 @@ private struct BookInsightHubCard: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("1-MIN INSIGHT • \(insight.categoryTag)")
+                    Text("\(insight.categoryTag) • #\(displayNumber)/\(totalCount)")
                         .font(.system(size: 10.5, weight: .heavy))
                         .tracking(0.6)
                         .foregroundColor(palette.primary)
@@ -652,7 +691,7 @@ private struct BookInsightHubCard: View {
                     
                     Button(action: {
                         withAnimation(.easeInOut(duration: 0.2)) {
-                            offset += 1
+                            offset = AppGroupStorage.shared.advanceHubDailyOffset(for: "insight")
                         }
                     }) {
                         HStack(spacing: 4) {

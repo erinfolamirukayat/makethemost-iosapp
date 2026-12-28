@@ -198,6 +198,24 @@ public final class AppGroupStorage {
         return notes
     }
 
+    /// Remembers how far the user browsed via "Next" within today's calendar day for a given Hub feed key,
+    /// resetting automatically to `0` each new morning so today's primary daily item greets them fresh.
+    public func hubDailyOffset(for feedKey: String, todayIso: String = AppGroupStorage.todayIsoString()) -> Int {
+        let savedDay = defaults.string(forKey: "mtm_hub_offset_day_\(feedKey)") ?? ""
+        if savedDay != todayIso {
+            return 0
+        }
+        return max(0, defaults.integer(forKey: "mtm_hub_offset_val_\(feedKey)"))
+    }
+
+    @discardableResult
+    public func advanceHubDailyOffset(for feedKey: String, todayIso: String = AppGroupStorage.todayIsoString()) -> Int {
+        let next = hubDailyOffset(for: feedKey, todayIso: todayIso) + 1
+        defaults.set(todayIso, forKey: "mtm_hub_offset_day_\(feedKey)")
+        defaults.set(next, forKey: "mtm_hub_offset_val_\(feedKey)")
+        return next
+    }
+
     // MARK: - User Account & Offline Cache
 
     public func loadUserAccount() -> UserAccount? {

@@ -42,6 +42,7 @@
 		AA0100332900000100000033 /* SharedShieldConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200332900000100000033 /* SharedShieldConfig.swift */; };
 		AA0100342900000100000034 /* ProductivityHubLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200342900000100000034 /* ProductivityHubLibrary.swift */; };
 		AA0100352900000100000035 /* ProductivityHubViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200352900000100000035 /* ProductivityHubViews.swift */; };
+		AA0100362900000100000036 /* ProductivityHubOfflinePack.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200362900000100000036 /* ProductivityHubOfflinePack.swift */; };
 
 		/* Monitor Extension */
 		AA0100402900000100000040 /* DeviceActivityMonitorExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200402900000100000040 /* DeviceActivityMonitorExtension.swift */; };
@@ -160,6 +161,7 @@
 		AA0200312900000100000031 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OnboardingFlowView.swift; path = UI/Onboarding/OnboardingFlowView.swift; sourceTree = "<group>"; };
 		AA0200342900000100000034 /* ProductivityHubLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProductivityHubLibrary.swift; path = Domain/ProductivityHubLibrary.swift; sourceTree = "<group>"; };
 		AA0200352900000100000035 /* ProductivityHubViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProductivityHubViews.swift; path = UI/AppSwap/ProductivityHubViews.swift; sourceTree = "<group>"; };
+		AA0200362900000100000036 /* ProductivityHubOfflinePack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProductivityHubOfflinePack.swift; path = Domain/ProductivityHubOfflinePack.swift; sourceTree = "<group>"; };
 		AA0200322900000100000032 /* AppGroupConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupConstants.swift; sourceTree = "<group>"; };
 		AA0200332900000100000033 /* SharedShieldConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedShieldConfig.swift; sourceTree = "<group>"; };
 
@@ -264,6 +266,7 @@
 				AA0200312900000100000031 /* OnboardingFlowView.swift */,
 				AA0200342900000100000034 /* ProductivityHubLibrary.swift */,
 				AA0200352900000100000035 /* ProductivityHubViews.swift */,
+				AA0200362900000100000036 /* ProductivityHubOfflinePack.swift */,
 			);
 			path = MakeTheMost;
 			sourceTree = "<group>";
@@ -496,6 +499,7 @@
 				AA0100332900000100000033 /* SharedShieldConfig.swift in Sources */,
 				AA0100342900000100000034 /* ProductivityHubLibrary.swift in Sources */,
 				AA0100352900000100000035 /* ProductivityHubViews.swift in Sources */,
+				AA0100362900000100000036 /* ProductivityHubOfflinePack.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
