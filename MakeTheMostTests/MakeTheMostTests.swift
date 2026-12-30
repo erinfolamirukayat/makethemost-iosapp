@@ -686,4 +686,41 @@ final class MakeTheMostTests: XCTestCase {
         XCTAssertEqual(storage.hubDailyOffset(for: "verse", todayIso: "2026-12-27"), 2)
         XCTAssertEqual(storage.hubDailyOffset(for: "verse", todayIso: "2026-12-28"), 0)
     }
+
+    func testShortcutsShieldMigrationAndPendingHubExperience() {
+        let suiteName = "mtm_test_shortcuts_mig_\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let storage = AppGroupStorage(defaults: defaults)
+
+        // Simulate sticky legacy global flag + accidentally auto-enabled usesShortcutsAutoSwap on a saved schedule
+        storage.isShortcutsAutoSwapEnabled = true
+        let poisoned = MakeTheMostSchedule(
+            name: "Daily Focus",
+            hubExperiences: [.verseOfTheDay],
+            usesShortcutsAutoSwap: true
+        )
+        storage.saveSchedules([poisoned], forEmail: "user@example.com")
+
+        // Migration resets sticky global flag and restores Screen Time shielding on saved schedules
+        storage.migrateShortcutsShieldOverrideIfNeeded(forEmail: "user@example.com")
+        XCTAssertFalse(storage.isShortcutsAutoSwapEnabled)
+        let migrated = storage.loadSchedules(forEmail: "user@example.com")
+        XCTAssertEqual(migrated.count, 1)
+        XCTAssertFalse(migrated[0].usesShortcutsAutoSwap)
+
+        // Subsequent runs do not overwrite an explicit per-schedule opt-in
+        var optedIn = migrated[0]
+        optedIn.usesShortcutsAutoSwap = true
+        storage.saveSchedules([optedIn], forEmail: "user@example.com")
+        storage.migrateShortcutsShieldOverrideIfNeeded(forEmail: "user@example.com")
+        XCTAssertTrue(storage.loadSchedules(forEmail: "user@example.com")[0].usesShortcutsAutoSwap)
+
+        // Pending Hub experience handoff from ShieldConfiguration/ShieldAction -> Focus Hub view
+        XCTAssertNil(storage.pendingHubExperience)
+        storage.pendingHubExperience = .languageSpark
+        XCTAssertEqual(storage.pendingHubExperience, .languageSpark)
+        XCTAssertEqual(storage.consumePendingHubExperience(), .languageSpark)
+        XCTAssertNil(storage.pendingHubExperience)
+    }
 }

@@ -26,11 +26,30 @@ public final class AppGroupStorage {
         set { defaults.set(newValue, forKey: "mtm_app_theme_mode") }
     }
 
-    /// Tracks whether 0-Tap Apple Shortcuts Auto-Swap is active on this device
-    /// (suppresses the duplicate default iOS Screen Time app shield for Direct App Swap schedules).
+    /// Legacy global flag (no longer overrides per-schedule Screen Time shielding).
     public var isShortcutsAutoSwapEnabled: Bool {
         get { defaults.bool(forKey: "mtm_shortcuts_autoswap_enabled") }
         set { defaults.set(newValue, forKey: "mtm_shortcuts_autoswap_enabled") }
+    }
+
+    /// One-time recovery migration clearing the sticky global `mtm_shortcuts_autoswap_enabled` flag
+    /// and resetting `usesShortcutsAutoSwap = false` on previously saved schedules so Screen Time
+    /// app shielding is restored automatically unless explicitly re-enabled per schedule.
+    public func migrateShortcutsShieldOverrideIfNeeded(forEmail email: String? = nil) {
+        let migrationKey = "mtm_migrated_shortcuts_shield_fix_v2"
+        guard !defaults.bool(forKey: migrationKey) else { return }
+        defaults.set(true, forKey: migrationKey)
+        defaults.set(false, forKey: "mtm_shortcuts_autoswap_enabled")
+
+        let existing = loadSchedules(forEmail: email)
+        if existing.contains(where: { $0.usesShortcutsAutoSwap }) {
+            let cleaned = existing.map { sched -> MakeTheMostSchedule in
+                var copy = sched
+                copy.usesShortcutsAutoSwap = false
+                return copy
+            }
+            saveSchedules(cleaned, forEmail: email)
+        }
     }
 
     // MARK: - Strictly Device-Local Schedules (Scoped per Account + Active Extension Mirror)
@@ -320,6 +339,28 @@ public final class AppGroupStorage {
                 defaults.removeObject(forKey: "mtm_pending_extension_dest")
             }
         }
+    }
+
+    /// Synchronizes the exact Focus Hub experience shown on the Screen Time shield / Shortcut trigger
+    /// with the Focus Hub view that opens in MakeTheMost.
+    public var pendingHubExperience: HubExperienceType? {
+        get {
+            guard let raw = defaults.string(forKey: "mtm_pending_hub_experience") else { return nil }
+            return HubExperienceType(rawValue: raw)
+        }
+        set {
+            if let val = newValue {
+                defaults.set(val.rawValue, forKey: "mtm_pending_hub_experience")
+            } else {
+                defaults.removeObject(forKey: "mtm_pending_hub_experience")
+            }
+        }
+    }
+
+    public func consumePendingHubExperience() -> HubExperienceType? {
+        let current = pendingHubExperience
+        pendingHubExperience = nil
+        return current
     }
 
     // MARK: - 15-Minute Reward Window / Active Bypasses

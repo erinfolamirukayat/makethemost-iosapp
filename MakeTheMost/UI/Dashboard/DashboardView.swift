@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// Clean, Uncluttered Dashboard matching Android v1.0.4 `DashboardScreen.kt`
 public struct DashboardView: View {
@@ -264,7 +265,13 @@ public struct DashboardView: View {
             .background(palette.background.ignoresSafeArea())
             .onAppear {
                 screenTimeManager.checkAuthorizationStatus()
+                screenTimeManager.evaluateAndApplyShields()
                 refreshBannerState()
+                UNUserNotificationCenter.current().getNotificationSettings { settings in
+                    if settings.authorizationStatus == .notDetermined {
+                        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+                    }
+                }
             }
             .onChange(of: scenePhase) { newPhase in
                 if newPhase == .active {

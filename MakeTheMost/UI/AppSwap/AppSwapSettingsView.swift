@@ -25,7 +25,8 @@ public struct InterceptFlowContainerView: View {
         self.matchedTargetName = matchedTargetName
         self.skipCountdownNotice = skipCountdownNotice
         _showHubExperience = State(initialValue: skipCountdownNotice)
-        _chosenExperience = State(initialValue: schedule.pickRandomHubExperience())
+        let resolvedExperience = AppGroupStorage.shared.consumePendingHubExperience() ?? schedule.pickRandomHubExperience()
+        _chosenExperience = State(initialValue: resolvedExperience)
     }
     
     public var body: some View {

@@ -113,6 +113,7 @@ public class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             let shortChallenge = shortChallengeLabel(for: schedule.challengeCategory)
             secondaryButtonText = "15-Min Bypass • \(shortChallenge)"
             let hubExp = schedule.pickRandomHubExperience()
+            storage.pendingHubExperience = hubExp
             
             if hubExp == .customMotivationPrompt {
                 let cards = schedule.defaultMotivationCards.isEmpty

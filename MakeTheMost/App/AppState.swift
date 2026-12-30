@@ -37,6 +37,7 @@ public final class AppState: ObservableObject {
     public init() {
         let storage = AppGroupStorage.shared
         let savedAccount = storage.loadUserAccount()
+        storage.migrateShortcutsShieldOverrideIfNeeded(forEmail: savedAccount?.email)
         let onboarded = storage.hasCompletedOnboarding && savedAccount != nil
         
         self.userAccount = savedAccount

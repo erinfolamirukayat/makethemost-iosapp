@@ -56,7 +56,7 @@ public struct RuleSetupView: View {
     @State private var showAddCustomCardSheet: Bool = false
     @State private var showShortcutsSetupSheet: Bool = false
     @State private var didOpenShortcutsInWizard: Bool = false
-    @State private var usesShortcutsAutoSwap: Bool = AppGroupStorage.shared.isShortcutsAutoSwapEnabled
+    @State private var usesShortcutsAutoSwap: Bool = false
     @State private var editingTimePicker: ActiveTimePickerType? = nil
     
     private enum ActiveTimePickerType: Identifiable {
@@ -112,7 +112,7 @@ public struct RuleSetupView: View {
             _ruleName = State(initialValue: existing.name)
             _startTimeMinutes = State(initialValue: existing.startTimeMinutes)
             _endTimeMinutes = State(initialValue: existing.endTimeMinutes)
-            _usesShortcutsAutoSwap = State(initialValue: existing.usesShortcutsAutoSwap || AppGroupStorage.shared.isShortcutsAutoSwapEnabled)
+            _usesShortcutsAutoSwap = State(initialValue: existing.usesShortcutsAutoSwap)
         } else {
             // Brand-new schedule ALWAYS starts with 0 apps selected (isolated from any other schedule!)
             _localActivitySelection = State(initialValue: FamilyActivitySelection())
@@ -125,6 +125,7 @@ public struct RuleSetupView: View {
             _ruleName = State(initialValue: PresetCatalog.nextDefaultScheduleName(existingSchedules: existingSchedules))
             _startTimeMinutes = State(initialValue: 9 * 60)
             _endTimeMinutes = State(initialValue: 17 * 60)
+            _usesShortcutsAutoSwap = State(initialValue: false)
         }
     }
     
@@ -340,8 +341,6 @@ public struct RuleSetupView: View {
                 selectedAppsSummary: selectedAppsSummaryForShortcuts,
                 onOpenedShortcuts: {
                     didOpenShortcutsInWizard = true
-                    usesShortcutsAutoSwap = true
-                    AppGroupStorage.shared.isShortcutsAutoSwapEnabled = true
                 }
             )
         }
@@ -788,8 +787,8 @@ public struct RuleSetupView: View {
                     
                     Spacer()
                     
-                    if didOpenShortcutsInWizard || usesShortcutsAutoSwap {
-                        Text("✓ Active")
+                    if usesShortcutsAutoSwap {
+                        Text("✓ Shield Hidden")
                             .font(.system(size: 10.5, weight: .heavy))
                             .foregroundColor(palette.alertSuccessText)
                             .padding(.horizontal, 8)
@@ -823,16 +822,15 @@ public struct RuleSetupView: View {
                 }
                 .buttonStyle(.plain)
                 
-                Toggle(isOn: Binding(
-                    get: { usesShortcutsAutoSwap },
-                    set: { newVal in
-                        usesShortcutsAutoSwap = newVal
-                        AppGroupStorage.shared.isShortcutsAutoSwapEnabled = newVal
+                Toggle(isOn: $usesShortcutsAutoSwap) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hide Screen Time Shield (Shortcuts Set Up)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(palette.textPrimary)
+                        Text("Only turn ON after adding this schedule's apps in Apple Shortcuts.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(palette.textMuted)
                     }
-                )) {
-                    Text("Shortcuts Set Up (Hide iOS Screen Time Screen)")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(palette.textPrimary)
                 }
                 .tint(palette.primary)
                 .padding(.top, 2)
@@ -1059,7 +1057,6 @@ public struct RuleSetupView: View {
                 usesShortcutsAutoSwap: usesShortcutsAutoSwap,
                 selectionTokenData: tokenData
             )
-            AppGroupStorage.shared.isShortcutsAutoSwapEnabled = usesShortcutsAutoSwap
             onSaveSchedule(schedule)
         }
     }

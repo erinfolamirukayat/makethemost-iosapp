@@ -73,10 +73,9 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         var mergedAppSelection = FamilyActivitySelection()
         var mergedWebSelection = FamilyActivitySelection()
         var decodedAny = false
-        let globalShortcutsOn = storage.isShortcutsAutoSwapEnabled
         
         for sched in activeSchedules {
-            let skipAppShieldForShortcuts = sched.usesShortcutsAutoSwap || globalShortcutsOn
+            let skipAppShieldForShortcuts = sched.usesShortcutsAutoSwap
             if let data = sched.selectionTokenData,
                let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
                 decodedAny = true
@@ -90,7 +89,7 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         }
         
         let allSkipAppShield = activeSchedules.allSatisfy {
-            $0.usesShortcutsAutoSwap || globalShortcutsOn
+            $0.usesShortcutsAutoSwap
         }
         
         if decodedAny {

@@ -57,7 +57,8 @@ public class ShieldActionExtension: ShieldActionDelegate {
         
         switch action {
         case .primaryButtonPressed:
-            let hubExp = activeSchedule?.pickRandomHubExperience() ?? .verseOfTheDay
+            let hubExp = storage.pendingHubExperience ?? activeSchedule?.pickRandomHubExperience() ?? .verseOfTheDay
+            storage.pendingHubExperience = hubExp
             if hubExp == .customMotivationPrompt && (activeSchedule?.hubExperiences.count ?? 1) == 1 {
                 // Personal Prompt was already displayed directly on the Screen Time shield;
                 // tapping "I'll Do This Now" simply closes the distracting app!
@@ -93,6 +94,7 @@ public class ShieldActionExtension: ShieldActionDelegate {
         content.title = title
         content.body = body
         content.sound = .default
+        content.interruptionLevel = .timeSensitive
         content.userInfo = ["dest": destination]
         
         let request = UNNotificationRequest(

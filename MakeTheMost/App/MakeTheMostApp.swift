@@ -161,6 +161,9 @@ struct RootContainerView: View {
         .task {
             screenTimeManager.checkAuthorizationStatus()
             screenTimeManager.evaluateAndApplyShields()
+            if appState.userAccount != nil {
+                screenTimeManager.registerSchedulesWithDeviceActivity(schedules: appState.schedules)
+            }
         }
     }
 }
