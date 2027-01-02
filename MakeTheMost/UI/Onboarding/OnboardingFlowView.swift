@@ -540,7 +540,6 @@ private struct PermissionsStageView: View {
     
     @State private var notificationsAuthorized: Bool = false
     @State private var showDisclosureAlert: Bool = false
-    @State private var showShortcutsGuide: Bool = false
     
     var body: some View {
         VStack(spacing: 0) {
@@ -602,42 +601,12 @@ private struct PermissionsStageView: View {
                     // Core Permission 2: Notifications Permission
                     PermissionStatusCard(
                         iconName: "bell.badge.fill",
-                        title: "2. Challenge Notifications",
-                        description: "Delivers transition banners from the Screen Time shield to open your Bypass Challenge or replacement app.",
+                        title: "2. Focus Notifications",
+                        description: "Delivers helpful focus reminders and fallback alerts on older iOS versions.",
                         isActive: notificationsAuthorized,
                         buttonTitle: "Enable Notifications",
                         onAction: requestNotificationsPermission
                     )
-                    
-                    // Keep initial Onboarding uncluttered with core permissions only;
-                    // show optional 0-tap Apple Shortcuts guide only when revisiting Permissions after setup.
-                    if hasExistingSetup {
-                        Button(action: { showShortcutsGuide = true }) {
-                            HStack(spacing: 14) {
-                                Image(systemName: "bolt.horizontal.circle.fill")
-                                    .font(.system(size: 22))
-                                    .foregroundColor(palette.primary)
-                                
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("0-Tap Apple Shortcuts App Swap (Optional)")
-                                        .font(.system(size: 14.5, weight: .bold))
-                                        .foregroundColor(palette.textPrimary)
-                                    Text("View setup guide for instant zero-click app redirection")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(palette.textSecondary)
-                                }
-                                
-                                Spacer()
-                                
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundColor(palette.textMuted)
-                            }
-                            .padding(16)
-                            .frostedCardStyle()
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
@@ -664,9 +633,6 @@ private struct PermissionsStageView: View {
             Button("Not Now", role: .cancel) {}
         } message: {
             Text("MakeTheMost uses Apple's FamilyControls & ManagedSettings APIs solely to shield your selected distracting apps and websites during focus windows.\n\n• 100% private and local on your iPhone.\n• Never reads personal data, messages, or browsing history.")
-        }
-        .sheet(isPresented: $showShortcutsGuide) {
-            ShortcutsSetupGuideView()
         }
     }
     

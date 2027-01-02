@@ -75,21 +75,14 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         var decodedAny = false
         
         for sched in activeSchedules {
-            let skipAppShieldForShortcuts = sched.usesShortcutsAutoSwap
             if let data = sched.selectionTokenData,
                let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
                 decodedAny = true
-                if !skipAppShieldForShortcuts {
-                    mergedAppSelection.applicationTokens.formUnion(decoded.applicationTokens)
-                    mergedAppSelection.categoryTokens.formUnion(decoded.categoryTokens)
-                }
+                mergedAppSelection.applicationTokens.formUnion(decoded.applicationTokens)
+                mergedAppSelection.categoryTokens.formUnion(decoded.categoryTokens)
                 mergedWebSelection.webDomainTokens.formUnion(decoded.webDomainTokens)
                 mergedWebSelection.categoryTokens.formUnion(decoded.categoryTokens)
             }
-        }
-        
-        let allSkipAppShield = activeSchedules.allSatisfy {
-            $0.usesShortcutsAutoSwap
         }
         
         if decodedAny {
@@ -106,16 +99,11 @@ public class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             }
             managedStore.shield.webDomains = mergedWebSelection.webDomainTokens.isEmpty ? nil : mergedWebSelection.webDomainTokens
         } else if let selection = storage.loadFamilyActivitySelection() {
-            if allSkipAppShield {
-                managedStore.shield.applications = nil
+            managedStore.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
+            if selection.categoryTokens.isEmpty {
                 managedStore.shield.applicationCategories = nil
             } else {
-                managedStore.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
-                if selection.categoryTokens.isEmpty {
-                    managedStore.shield.applicationCategories = nil
-                } else {
-                    managedStore.shield.applicationCategories = .specific(selection.categoryTokens)
-                }
+                managedStore.shield.applicationCategories = .specific(selection.categoryTokens)
             }
             managedStore.shield.webDomainCategories = selection.categoryTokens.isEmpty ? nil : .specific(selection.categoryTokens)
             managedStore.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens

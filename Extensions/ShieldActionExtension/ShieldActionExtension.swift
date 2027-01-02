@@ -2,10 +2,12 @@ import Foundation
 import ManagedSettings
 import UserNotifications
 
-/// Handles user button taps on the system Screen Time shield:
-/// - Motivation Card primary button ("I'll Do This Now"): closes the blocked app immediately.
-/// - Direct App Swap primary button ("Open <App>"): transitions into MakeTheMost to launch the replacement app.
-/// - Secondary button ("Bypass via ..."): transitions straight into ChallengeScreen on a single tap.
+/// Handles user button taps on MakeTheMost's Screen Time shield:
+/// - Primary button ("Open Verse of the Day", "Open Language Spark", etc.): opens MakeTheMost directly into the Focus Hub
+///   in ONE single tap via `ShieldActionResponse.openParentalControlsApp` on iOS 26.5+ (falling back to an immediate
+///   Time-Sensitive notification banner on older iOS versions).
+/// - Single Personal Prompt primary button ("I'll Do This Now"): closes the distracting app immediately.
+/// - Secondary button ("15-Min Bypass • ..."): opens MakeTheMost directly into ChallengeScreen in ONE single tap.
 public class ShieldActionExtension: ShieldActionDelegate {
     
     public override func handle(
@@ -64,29 +66,52 @@ public class ShieldActionExtension: ShieldActionDelegate {
                 // tapping "I'll Do This Now" simply closes the distracting app!
                 completionHandler(.close)
             } else {
-                // Route directly into MakeTheMost's rich Focus Hub experience!
+                // Open MakeTheMost directly onto the Focus Hub in 1 tap (skipping 5s countdown)
                 storage.pendingExtensionDestination = "intercept-card"
-                dispatchTransitionNotification(
-                    title: "\(hubExp.emoji) Open \(hubExp.shortTitle)",
-                    body: "Tap to open \(hubExp.shortTitle) inside MakeTheMost.",
-                    destination: "intercept-card"
+                storage.flushSynchronously()
+                openHostAppDirectlyOrNotifyFallback(
+                    fallbackTitle: "\(hubExp.emoji) Open \(hubExp.shortTitle)",
+                    fallbackBody: "Tap to open \(hubExp.shortTitle) inside MakeTheMost.",
+                    destination: "intercept-card",
+                    completionHandler: completionHandler
                 )
-                completionHandler(.close)
             }
             
         case .secondaryButtonPressed:
-            // Secondary Button: Direct Single-Tap 15-Minute Bypass Challenge
+            // Open MakeTheMost directly onto the 15-Minute Bypass Challenge in 1 tap
             storage.pendingExtensionDestination = "breakout"
-            dispatchTransitionNotification(
-                title: "15-Minute Bypass Challenge",
-                body: "Tap to start your Bypass Challenge right away.",
-                destination: "breakout"
+            storage.flushSynchronously()
+            openHostAppDirectlyOrNotifyFallback(
+                fallbackTitle: "15-Minute Bypass Challenge",
+                fallbackBody: "Tap to start your Bypass Challenge right away.",
+                destination: "breakout",
+                completionHandler: completionHandler
             )
-            completionHandler(.close)
             
         @unknown default:
             completionHandler(.close)
         }
+    }
+    
+    private func openHostAppDirectlyOrNotifyFallback(
+        fallbackTitle: String,
+        fallbackBody: String,
+        destination: String,
+        completionHandler: @escaping (ShieldActionResponse) -> Void
+    ) {
+        #if compiler(>=6.3)
+        if #available(iOS 26.5, *) {
+            completionHandler(.openParentalControlsApp)
+            return
+        }
+        #endif
+        
+        dispatchTransitionNotification(
+            title: fallbackTitle,
+            body: fallbackBody,
+            destination: destination
+        )
+        completionHandler(.close)
     }
     
     private func dispatchTransitionNotification(title: String, body: String, destination: String) {

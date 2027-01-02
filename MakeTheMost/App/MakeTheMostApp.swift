@@ -63,6 +63,11 @@ struct MakeTheMostApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: .mtmShortcutRedirectTriggered)) { _ in
                     appState.consumePendingExtensionDestinationIfNeeded()
                 }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    screenTimeManager.checkAuthorizationStatus()
+                    screenTimeManager.evaluateAndApplyShields()
+                    appState.consumePendingExtensionDestinationIfNeeded()
+                }
                 .onChange(of: scenePhase) { newPhase in
                     if newPhase == .active {
                         screenTimeManager.checkAuthorizationStatus()
@@ -129,6 +134,7 @@ struct RootContainerView: View {
                         matchedTargetName: targetName,
                         skipCountdownNotice: skipCountdown
                     )
+                    .id(appState.interceptionSessionId)
                     
                 case .challenge(let targetId, let targetName, let category, let difficulty):
                     BreakoutChallengeHostView(
@@ -137,6 +143,7 @@ struct RootContainerView: View {
                         category: category,
                         difficulty: difficulty
                     )
+                    .id(appState.interceptionSessionId)
                 }
             }
             

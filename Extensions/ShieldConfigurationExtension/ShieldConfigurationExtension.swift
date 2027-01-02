@@ -103,6 +103,7 @@ public class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             let trimmed = (targetDisplayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? "This app" : trimmed
         }()
+        storage.pendingInterceptedTargetName = (cleanTarget == "This app") ? nil : cleanTarget
         
         let titleText: String
         let subtitleText: String
@@ -114,6 +115,7 @@ public class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             secondaryButtonText = "15-Min Bypass • \(shortChallenge)"
             let hubExp = schedule.pickRandomHubExperience()
             storage.pendingHubExperience = hubExp
+            storage.flushSynchronously()
             
             if hubExp == .customMotivationPrompt {
                 let cards = schedule.defaultMotivationCards.isEmpty

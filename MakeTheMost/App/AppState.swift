@@ -20,6 +20,7 @@ public final class AppState: ObservableObject {
     @Published public var motivationCards: [String] = []
     @Published public var themeMode: String
     @Published public var toastMessage: String? = nil
+    @Published public var interceptionSessionId: UUID = UUID()
     
     public var complianceReport: MonthlyComplianceReport {
         MonthlyComplianceReport.calculate(from: dailySummaries)
@@ -218,8 +219,12 @@ public final class AppState: ObservableObject {
             return
         }
         AppGroupStorage.shared.recordVerifiedInterceptionDay()
-        let firstTargetName = activeSchedule.targetConfigs.first.map { PresetCatalog.cleanAppLabel($0.displayName) }
+        let shieldTargetName = AppGroupStorage.shared.consumePendingInterceptedTargetName()?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstTargetName = (shieldTargetName?.isEmpty == false ? shieldTargetName : nil)
+            ?? activeSchedule.targetConfigs.first.map { PresetCatalog.cleanAppLabel($0.displayName) }
             ?? "Distracting App"
+        self.interceptionSessionId = UUID()
         
         switch destination {
         case "breakout":

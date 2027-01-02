@@ -54,9 +54,6 @@ public struct RuleSetupView: View {
     @State private var showAddCustomUrlSheet: Bool = false
     @State private var showReplacementSearchSheet: Bool = false
     @State private var showAddCustomCardSheet: Bool = false
-    @State private var showShortcutsSetupSheet: Bool = false
-    @State private var didOpenShortcutsInWizard: Bool = false
-    @State private var usesShortcutsAutoSwap: Bool = false
     @State private var editingTimePicker: ActiveTimePickerType? = nil
     
     private enum ActiveTimePickerType: Identifiable {
@@ -112,7 +109,6 @@ public struct RuleSetupView: View {
             _ruleName = State(initialValue: existing.name)
             _startTimeMinutes = State(initialValue: existing.startTimeMinutes)
             _endTimeMinutes = State(initialValue: existing.endTimeMinutes)
-            _usesShortcutsAutoSwap = State(initialValue: existing.usesShortcutsAutoSwap)
         } else {
             // Brand-new schedule ALWAYS starts with 0 apps selected (isolated from any other schedule!)
             _localActivitySelection = State(initialValue: FamilyActivitySelection())
@@ -125,7 +121,6 @@ public struct RuleSetupView: View {
             _ruleName = State(initialValue: PresetCatalog.nextDefaultScheduleName(existingSchedules: existingSchedules))
             _startTimeMinutes = State(initialValue: 9 * 60)
             _endTimeMinutes = State(initialValue: 17 * 60)
-            _usesShortcutsAutoSwap = State(initialValue: false)
         }
     }
     
@@ -137,18 +132,6 @@ public struct RuleSetupView: View {
     
     private var totalSelectedAppsAndWebsites: Int {
         selectedTargets.count + familyPickerTokenCount
-    }
-    
-    private var selectedAppsSummaryForShortcuts: String? {
-        let namedApps = selectedTargets.filter { !$0.isUrl }.map { PresetCatalog.cleanAppLabel($0.displayName) }
-        if !namedApps.isEmpty {
-            return namedApps.joined(separator: ", ")
-        }
-        let nativeAppCount = localActivitySelection.applicationTokens.count
-        if nativeAppCount > 0 {
-            return "your \(nativeAppCount) selected \(nativeAppCount == 1 ? "app" : "apps")"
-        }
-        return nil
     }
     
     private var isNextButtonEnabled: Bool {
@@ -335,14 +318,6 @@ public struct RuleSetupView: View {
                     defaultSelectedCards = updated
                 }
             }
-        }
-        .sheet(isPresented: $showShortcutsSetupSheet) {
-            ShortcutsSetupGuideView(
-                selectedAppsSummary: selectedAppsSummaryForShortcuts,
-                onOpenedShortcuts: {
-                    didOpenShortcutsInWizard = true
-                }
-            )
         }
         .sheet(item: $editingTimePicker) { pickerType in
             TimeWheelPickerModal(
@@ -777,67 +752,6 @@ public struct RuleSetupView: View {
                 }
             }
             .padding(.top, 4)
-            
-            // Optional 0-Tap Apple Shortcuts Auto-Open Card
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Label("0-Tap Auto-Open via Apple Shortcuts (Optional)", systemImage: "bolt.horizontal.circle.fill")
-                        .font(.system(size: 13, weight: .heavy))
-                        .foregroundColor(palette.primary)
-                    
-                    Spacer()
-                    
-                    if usesShortcutsAutoSwap {
-                        Text("✓ Shield Hidden")
-                            .font(.system(size: 10.5, weight: .heavy))
-                            .foregroundColor(palette.alertSuccessText)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(palette.alertSuccessBg)
-                            .clipShape(Capsule())
-                    }
-                }
-                
-                Text("Link \(selectedAppsSummaryForShortcuts ?? "your distracting apps") in Apple Shortcuts so MakeTheMost opens your Focus Hub automatically with 0 taps.")
-                    .font(.system(size: 12))
-                    .foregroundColor(palette.textSecondary)
-                    .lineSpacing(2)
-                
-                Button(action: { showShortcutsSetupSheet = true }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.stack.3d.up.fill")
-                            .font(.system(size: 12.5, weight: .bold))
-                        Text(didOpenShortcutsInWizard ? "Open Apple Shortcuts Again ↗" : "Add Distracting Apps to Apple Shortcuts ↗")
-                            .font(.system(size: 12.5, weight: .heavy))
-                    }
-                    .foregroundColor(palette.primary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(palette.alertSuccessBg)
-                    .cornerRadius(10)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(palette.alertSuccessBorder, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-                
-                Toggle(isOn: $usesShortcutsAutoSwap) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Hide Screen Time Shield (Shortcuts Set Up)")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(palette.textPrimary)
-                        Text("Only turn ON after adding this schedule's apps in Apple Shortcuts.")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(palette.textMuted)
-                    }
-                }
-                .tint(palette.primary)
-                .padding(.top, 2)
-            }
-            .padding(14)
-            .frostedCardStyle()
-            .padding(.top, 4)
         }
     }
     
@@ -1054,7 +968,7 @@ public struct RuleSetupView: View {
                 challengeCategory: challengeCategory ?? .faithScripture,
                 challengeDifficulty: challengeDifficulty,
                 isEnabled: true,
-                usesShortcutsAutoSwap: usesShortcutsAutoSwap,
+                usesShortcutsAutoSwap: false,
                 selectionTokenData: tokenData
             )
             onSaveSchedule(schedule)

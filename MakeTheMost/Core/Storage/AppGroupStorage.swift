@@ -363,6 +363,30 @@ public final class AppGroupStorage {
         return current
     }
 
+    /// Stores the localized name of the app or domain just intercepted on the Screen Time shield (e.g., "Instagram").
+    public var pendingInterceptedTargetName: String? {
+        get { defaults.string(forKey: "mtm_pending_intercepted_target_name") }
+        set {
+            if let val = newValue, !val.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                defaults.set(val, forKey: "mtm_pending_intercepted_target_name")
+            } else {
+                defaults.removeObject(forKey: "mtm_pending_intercepted_target_name")
+            }
+        }
+    }
+
+    public func consumePendingInterceptedTargetName() -> String? {
+        let current = pendingInterceptedTargetName
+        pendingInterceptedTargetName = nil
+        return current
+    }
+
+    /// Flushes shared App Group UserDefaults across extension -> host app process boundary immediately
+    /// before `.openParentalControlsApp` wakes the host app.
+    public func flushSynchronously() {
+        _ = defaults.synchronize()
+    }
+
     // MARK: - 15-Minute Reward Window / Active Bypasses
 
     public func getActiveBypasses() -> [String: ActiveBypassReward] {

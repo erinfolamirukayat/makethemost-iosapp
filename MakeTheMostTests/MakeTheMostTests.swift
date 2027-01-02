@@ -716,11 +716,18 @@ final class MakeTheMostTests: XCTestCase {
         storage.migrateShortcutsShieldOverrideIfNeeded(forEmail: "user@example.com")
         XCTAssertTrue(storage.loadSchedules(forEmail: "user@example.com")[0].usesShortcutsAutoSwap)
 
-        // Pending Hub experience handoff from ShieldConfiguration/ShieldAction -> Focus Hub view
+        // Pending Hub experience & intercepted target name handoff from ShieldConfiguration/ShieldAction -> Focus Hub view
         XCTAssertNil(storage.pendingHubExperience)
         storage.pendingHubExperience = .languageSpark
         XCTAssertEqual(storage.pendingHubExperience, .languageSpark)
         XCTAssertEqual(storage.consumePendingHubExperience(), .languageSpark)
         XCTAssertNil(storage.pendingHubExperience)
+
+        XCTAssertNil(storage.pendingInterceptedTargetName)
+        storage.pendingInterceptedTargetName = "Instagram"
+        storage.flushSynchronously()
+        XCTAssertEqual(storage.pendingInterceptedTargetName, "Instagram")
+        XCTAssertEqual(storage.consumePendingInterceptedTargetName(), "Instagram")
+        XCTAssertNil(storage.pendingInterceptedTargetName)
     }
 }

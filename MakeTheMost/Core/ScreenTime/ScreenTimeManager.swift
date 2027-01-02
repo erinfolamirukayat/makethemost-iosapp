@@ -175,10 +175,8 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         let schedule = activeSchedule ?? currentlyActiveSchedules.first ?? allSchedules.first
         
         // Merge per-schedule FamilyActivitySelection tokens strictly across currently active schedules.
-        // Crucial UX Rule: Schedules using Direct App Swap + Apple Shortcuts (`usesShortcutsAutoSwap` or `isShortcutsAutoSwapEnabled`)
-        // do NOT apply Apple's ugly default Screen Time app shield (`shield.applications`) because Apple Shortcuts handles
-        // 0-tap app launch interception directly into MakeTheMost's clean 5s Redirection screen!
-        // Website domain blocking (`webContent.blockedByFilter` / `shield.webDomains`) ALWAYS stays active.
+        // Screen Time shielding (`shield.applications`, `shield.applicationCategories`, and web domain blocks)
+        // is ALWAYS enforced directly via Apple's Screen Time API with zero Apple Shortcuts setup required.
         let schedulesToMerge = currentlyActiveSchedules.isEmpty
             ? (schedule.map { [$0] } ?? [])
             : currentlyActiveSchedules
@@ -188,24 +186,16 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         var decodedAnyScheduleTokens = false
         
         for sched in schedulesToMerge {
-            let skipAppShieldForShortcuts = sched.usesShortcutsAutoSwap
             if let data = sched.selectionTokenData,
                let decoded = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
                 decodedAnyScheduleTokens = true
-                if !skipAppShieldForShortcuts {
-                    mergedAppSelection.applicationTokens.formUnion(decoded.applicationTokens)
-                    mergedAppSelection.categoryTokens.formUnion(decoded.categoryTokens)
-                }
+                mergedAppSelection.applicationTokens.formUnion(decoded.applicationTokens)
+                mergedAppSelection.categoryTokens.formUnion(decoded.categoryTokens)
                 mergedWebSelection.webDomainTokens.formUnion(decoded.webDomainTokens)
                 mergedWebSelection.categoryTokens.formUnion(decoded.categoryTokens)
             }
         }
-        let allSkipAppShield = !schedulesToMerge.isEmpty && schedulesToMerge.allSatisfy {
-            $0.usesShortcutsAutoSwap
-        }
-        let effectiveAppSelection: FamilyActivitySelection = decodedAnyScheduleTokens
-            ? mergedAppSelection
-            : (allSkipAppShield ? FamilyActivitySelection() : activitySelection)
+        let effectiveAppSelection: FamilyActivitySelection = decodedAnyScheduleTokens ? mergedAppSelection : activitySelection
         let effectiveWebSelection: FamilyActivitySelection = decodedAnyScheduleTokens ? mergedWebSelection : activitySelection
         
         // Build custom web domain set strictly from currently active schedules' URL targets
@@ -217,8 +207,7 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         )
         
         #if !targetEnvironment(simulator)
-        guard allSkipAppShield ||
-              !effectiveAppSelection.applicationTokens.isEmpty ||
+        guard !effectiveAppSelection.applicationTokens.isEmpty ||
               !effectiveAppSelection.categoryTokens.isEmpty ||
               !effectiveWebSelection.webDomainTokens.isEmpty ||
               !customDomains.isEmpty else {
