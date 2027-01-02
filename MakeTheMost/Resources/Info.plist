@@ -17,7 +17,7 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.0.9</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>ITSAppUsesNonExemptEncryption</key>
@@ -26,6 +26,10 @@
     <true/>
     <key>NSMotionUsageDescription</key>
     <string>MakeTheMost uses motion sensors to track physical squats during Bypass Challenges to break digital screen trance.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>MakeTheMost uses the microphone only when you initiate a Driving Voice Safety Check to verify your spoken purpose pledge.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>MakeTheMost uses speech recognition on-device during a Driving Voice Safety Check to match your spoken purpose pledge.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

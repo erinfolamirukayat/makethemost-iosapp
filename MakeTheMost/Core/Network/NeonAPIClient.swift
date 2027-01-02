@@ -25,15 +25,16 @@ public final class NeonAPIClient {
         return hashed.map { String(format: "%02x", $0) }.joined()
     }
     
-    // MARK: - 2. Sign Up (POST /api/users/sync with isSignUp: true)
+    // MARK: - 2. Sign Up (POST /api/users/sync with isSignUp: true & optional referralCode)
     /// Does NOT save locally until server responds 200..299. Maps HTTP 409 explicitly.
-    public func registerUser(account: UserAccount) async throws -> UserAccount {
+    public func registerUser(account: UserAccount, referralCode: String = "") async throws -> (UserAccount, ReferralStatus?) {
         guard let url = URL(string: "\(baseUrl)/api/users/sync") else {
             throw URLError(.badURL)
         }
         
         let cleanEmail = account.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let payload: [String: Any] = [
+        let cleanRef = ReferralHelper.normalizeReferralCode(referralCode)
+        var payload: [String: Any] = [
             "deviceIdHash": account.id,
             "fullName": account.fullName,
             "email": cleanEmail,
@@ -41,6 +42,9 @@ public final class NeonAPIClient {
             "passwordHash": account.passwordHash,
             "isSignUp": true
         ]
+        if !cleanRef.isEmpty {
+            payload["referralCode"] = cleanRef
+        }
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -70,7 +74,13 @@ public final class NeonAPIClient {
         if (200...299).contains(httpResponse.statusCode) {
             AppGroupStorage.shared.saveUserAccount(account)
             AppGroupStorage.shared.saveSchedules([], forEmail: cleanEmail)
-            return account
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let parsedReferral = Self.parseReferralSummary(json?["referralSummary"] as? [String: Any], fallbackAccount: account)
+            if let ref = parsedReferral {
+                AppGroupStorage.shared.saveReferralStatus(ref, forEmail: cleanEmail)
+            }
+            AppGroupStorage.shared.pendingSignupReferralCode = nil
+            return (account, parsedReferral)
         } else {
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let serverErr = (json?["error"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -218,6 +228,9 @@ public final class NeonAPIClient {
         )
         
         AppGroupStorage.shared.saveUserAccount(account)
+        if let parsedReferral = Self.parseReferralSummary(userDict["referralSummary"] as? [String: Any], fallbackAccount: account) {
+            AppGroupStorage.shared.saveReferralStatus(parsedReferral, forEmail: returnedEmail)
+        }
         if !parsedCompliance.isEmpty {
             AppGroupStorage.shared.saveDailySummaries(parsedCompliance)
         }
@@ -316,5 +329,100 @@ public final class NeonAPIClient {
             return false
         }
         return (200...299).contains(httpResponse.statusCode)
+    }
+
+    // MARK: - 8. 5-Friend Referrals Status & 48h Post-Signup Apply (/api/referrals/status & /api/referrals/apply)
+
+    public func fetchReferralStatus(account: UserAccount) async -> ReferralStatus? {
+        guard let url = URL(string: "\(baseUrl)/api/referrals/status") else { return nil }
+        let cleanEmail = account.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let payload: [String: Any] = [
+            "deviceIdHash": account.id,
+            "email": cleanEmail
+        ]
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        guard let (data, response) = try? await session.data(for: request),
+              let httpResponse = response as? HTTPURLResponse,
+              (200...299).contains(httpResponse.statusCode),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let parsed = Self.parseReferralSummary(json["referralSummary"] as? [String: Any], fallbackAccount: account) else {
+            return nil
+        }
+        AppGroupStorage.shared.saveReferralStatus(parsed, forEmail: cleanEmail)
+        return parsed
+    }
+
+    public func applyReferralCode(account: UserAccount, referralCode: String) async throws -> (String, ReferralStatus?) {
+        guard let url = URL(string: "\(baseUrl)/api/referrals/apply") else {
+            throw URLError(.badURL)
+        }
+        let cleanEmail = account.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let cleanCode = ReferralHelper.normalizeReferralCode(referralCode)
+        let payload: [String: Any] = [
+            "deviceIdHash": account.id,
+            "email": cleanEmail,
+            "referralCode": cleanCode
+        ]
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw NSError(
+                domain: "MakeTheMostNetwork",
+                code: -1009,
+                userInfo: [NSLocalizedDescriptionKey: "Unable to connect to server. Please check your internet connection."]
+            )
+        }
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if (200...299).contains(httpResponse.statusCode) {
+            let msg = ((json?["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+                ?? "Referral code applied!"
+            let summary = Self.parseReferralSummary(json?["referralSummary"] as? [String: Any], fallbackAccount: account)
+            if let summary = summary {
+                AppGroupStorage.shared.saveReferralStatus(summary, forEmail: cleanEmail)
+            }
+            return (msg, summary)
+        } else {
+            let errMsg = ((json?["error"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+                ?? "Unable to apply referral code."
+            throw NSError(domain: "MakeTheMostReferrals", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: errMsg])
+        }
+    }
+
+    public static func parseReferralSummary(_ dict: [String: Any]?, fallbackAccount: UserAccount? = nil) -> ReferralStatus? {
+        guard let dict = dict else { return nil }
+        let rawTarget = (dict["targetCount"] as? NSNumber)?.intValue ?? ReferralHelper.referralsRequiredForBadge
+        let target = rawTarget > 0 ? rawTarget : ReferralHelper.referralsRequiredForBadge
+        let validated = max(0, (dict["validatedCount"] as? NSNumber)?.intValue ?? 0)
+        let pending = max(0, (dict["pendingCount"] as? NSNumber)?.intValue ?? 0)
+        let hasBadge = (dict["hasAmbassadorBadge"] as? Bool) ?? (validated >= target)
+        let rawApplied = (dict["appliedReferralCode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let applied = (rawApplied?.isEmpty == false && rawApplied != "null") ? rawApplied : nil
+        let canApply = (dict["canApplyReferralCode"] as? Bool) ?? false
+        var code = (dict["referralCode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if code.isEmpty, let acc = fallbackAccount {
+            code = ReferralHelper.generateLocalReferralCode(fullName: acc.fullName, userId: acc.id, email: acc.email)
+        }
+        return ReferralStatus(
+            referralCode: code,
+            targetCount: target,
+            validatedCount: validated,
+            pendingCount: pending,
+            hasAmbassadorBadge: hasBadge,
+            appliedReferralCode: applied,
+            canApplyReferralCode: canApply
+        )
     }
 }

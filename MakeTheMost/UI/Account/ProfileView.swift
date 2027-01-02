@@ -70,20 +70,28 @@ public struct ProfileView: View {
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(palette.textSecondary)
                             
-                            HStack(spacing: 4) {
-                                Text("MakeTheMost")
-                                    .font(.system(size: 13, weight: .heavy))
-                                    .foregroundColor(palette.primary)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundColor(palette.primary)
+                            if appState.referralStatus.hasAmbassadorBadge {
+                                FoundingAmbassadorProfileBadge {
+                                    appState.selectedBottomTab = .rewards
+                                    appState.currentScreen = .dashboard
+                                }
+                                .padding(.top, 8)
+                            } else {
+                                HStack(spacing: 4) {
+                                    Text("MakeTheMost")
+                                        .font(.system(size: 13, weight: .heavy))
+                                        .foregroundColor(palette.primary)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(palette.primary)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .overlay(
+                                    Capsule().stroke(palette.primary, lineWidth: 1.5)
+                                )
+                                .padding(.top, 8)
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .overlay(
-                                Capsule().stroke(palette.primary, lineWidth: 1.5)
-                            )
-                            .padding(.top, 8)
                         }
                         
                         Spacer()
@@ -101,47 +109,12 @@ public struct ProfileView: View {
                     .padding(.horizontal, 24)
                     .padding(.vertical, 16)
                     
-                    // Featured Discipline Score Card
-                    HStack(spacing: 16) {
-                        ZStack {
-                            Circle()
-                                .fill(palette.primary.opacity(0.15))
-                                .frame(width: 46, height: 46)
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 22))
-                                .foregroundColor(palette.primary)
-                        }
-                        
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Discipline Score")
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundColor(palette.textPrimary)
-                            Text("\(adherencePct)% monthly focus rate")
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundColor(palette.textSecondary)
-                        }
-                        
-                        Spacer()
-                        
-                        Text("\(adherencePct)%")
-                            .font(.system(size: 14, weight: .heavy))
-                            .foregroundColor(palette.primary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(palette.primary.opacity(0.12))
-                            .clipShape(Capsule())
-                    }
-                    .padding(18)
-                    .frostedCardStyle()
-                    .padding(.horizontal, 24)
-                    .padding(.top, 8)
-                    
-                    // Section: Account (Split Permissions & Troubleshooting)
+                    // Section: Account (Decluttered back to pure Account & Preferences per Upgrade 7)
                     Text("Account")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(palette.textPrimary)
                         .padding(.horizontal, 24)
-                        .padding(.top, 28)
+                        .padding(.top, 20)
                         .padding(.bottom, 8)
                     
                     ProfileRowItem(
@@ -150,22 +123,6 @@ public struct ProfileView: View {
                         title: "Personal info",
                         subtitle: appState.userAccount?.email.isEmpty == false ? appState.userAccount!.email : "Update display name",
                         onClick: { showEditProfileSheet = true }
-                    )
-                    
-                    ProfileRowItem(
-                        iconName: "shield.lefthalf.filled",
-                        iconColor: palette.textPrimary,
-                        title: "Permissions",
-                        subtitle: screenTimeManager.isAuthorized ? "Screen Time protection active" : "Setup & permissions needed",
-                        onClick: { appState.currentScreen = .onboarding(isFromDashboard: true) }
-                    )
-                    
-                    ProfileRowItem(
-                        iconName: "gearshape.fill",
-                        iconColor: palette.textPrimary,
-                        title: "Troubleshooting",
-                        subtitle: "Diagnose apps not blocking as expected",
-                        onClick: { showTroubleshootingSheet = true }
                     )
                     
                     // Section: Preferences
@@ -218,7 +175,7 @@ public struct ProfileView: View {
                         Text("Made with love in New York")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(palette.textSecondary)
-                        Text("Version 1.0.0")
+                        Text("Version 1.0.9")
                             .font(.system(size: 11))
                             .foregroundColor(palette.textSecondary.opacity(0.7))
                     }
@@ -255,8 +212,10 @@ public struct ProfileView: View {
                     appState.currentScreen = .challenge(
                         targetId: "ALL_APPS",
                         targetName: firstSchedule?.name ?? "MakeTheMost Focus",
+                        isUrlTarget: false,
                         category: firstSchedule?.challengeCategory ?? .cognitiveMath,
-                        difficulty: firstSchedule?.challengeDifficulty ?? .medium
+                        difficulty: firstSchedule?.challengeDifficulty ?? .medium,
+                        initialDrivingVoiceMode: false
                     )
                 },
                 onProceedToFinalConfirm: {

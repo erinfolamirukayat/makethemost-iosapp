@@ -180,6 +180,7 @@ private struct SignUpStageView: View {
     @State private var email: String
     @State private var password: String = ""
     @State private var confirmPassword: String = ""
+    @State private var referralCode: String = AppGroupStorage.shared.pendingSignupReferralCode ?? ""
     @State private var showPassword: Bool = false
     @State private var showConfirmPassword: Bool = false
     @State private var isLoading: Bool = false
@@ -266,6 +267,16 @@ private struct SignUpStageView: View {
                     )
                     .onChange(of: confirmPassword) { _ in errorMsg = nil }
                     
+                    TextField("Referral Code (Optional, e.g. DAVID-7K9P)", text: $referralCode)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.characters)
+                        .mtmOutlinedField()
+                        .onChange(of: referralCode) { newVal in
+                            let up = newVal.uppercased()
+                            if up != newVal { referralCode = up }
+                            errorMsg = nil
+                        }
+                    
                     if let err = errorMsg {
                         HStack(spacing: 10) {
                             Image(systemName: "info.circle.fill")
@@ -314,9 +325,12 @@ private struct SignUpStageView: View {
             .padding(24)
         }
         .background(palette.background.ignoresSafeArea())
+        .onAppear {
+            if referralCode.isEmpty, let pending = AppGroupStorage.shared.pendingSignupReferralCode {
+                referralCode = pending
+            }
+        }
     }
-    
-    private func submitSignUp() {
         let combinedNameResult = AuthValidators.validateAndCombineName(firstName: firstName, lastName: lastName)
         guard case .success(let combinedFullName) = combinedNameResult else {
             if case .failure(let err) = combinedNameResult {
@@ -354,11 +368,16 @@ private struct SignUpStageView: View {
         Task {
             do {
                 // Strictly awaits HTTP 200..299 before saving locally
-                let verifiedAccount = try await NeonAPIClient.shared.registerUser(account: candidateAccount)
+                let (verifiedAccount, initialReferral) = try await NeonAPIClient.shared.registerUser(
+                    account: candidateAccount,
+                    referralCode: referralCode
+                )
                 await MainActor.run {
                     appState.userAccount = verifiedAccount
                     appState.schedules = []
                     appState.dailySummaries = []
+                    appState.memoryScriptureSettings = MemoryScriptureSettings()
+                    appState.referralStatus = initialReferral ?? AppGroupStorage.shared.loadReferralStatus(forAccount: verifiedAccount)
                     isLoading = false
                     onSignedUp()
                 }

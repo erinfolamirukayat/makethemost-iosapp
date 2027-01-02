@@ -43,6 +43,10 @@
 		AA0100342900000100000034 /* ProductivityHubLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200342900000100000034 /* ProductivityHubLibrary.swift */; };
 		AA0100352900000100000035 /* ProductivityHubViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200352900000100000035 /* ProductivityHubViews.swift */; };
 		AA0100362900000100000036 /* ProductivityHubOfflinePack.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200362900000100000036 /* ProductivityHubOfflinePack.swift */; };
+		AA0100372900000100000037 /* MemoryScriptureViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200372900000100000037 /* MemoryScriptureViews.swift */; };
+		AA0100382900000100000038 /* ReferralRewardsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200382900000100000038 /* ReferralRewardsViews.swift */; };
+		AA0100392900000100000039 /* DashboardTabsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200392900000100000039 /* DashboardTabsViews.swift */; };
+		AA01003A290000010000003A /* DrivingVoiceCheckViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02003A290000010000003A /* DrivingVoiceCheckViews.swift */; };
 
 		/* Monitor Extension */
 		AA0100402900000100000040 /* DeviceActivityMonitorExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200402900000100000040 /* DeviceActivityMonitorExtension.swift */; };
@@ -162,6 +166,10 @@
 		AA0200342900000100000034 /* ProductivityHubLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProductivityHubLibrary.swift; path = Domain/ProductivityHubLibrary.swift; sourceTree = "<group>"; };
 		AA0200352900000100000035 /* ProductivityHubViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProductivityHubViews.swift; path = UI/AppSwap/ProductivityHubViews.swift; sourceTree = "<group>"; };
 		AA0200362900000100000036 /* ProductivityHubOfflinePack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProductivityHubOfflinePack.swift; path = Domain/ProductivityHubOfflinePack.swift; sourceTree = "<group>"; };
+		AA0200372900000100000037 /* MemoryScriptureViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MemoryScriptureViews.swift; path = UI/Common/MemoryScriptureViews.swift; sourceTree = "<group>"; };
+		AA0200382900000100000038 /* ReferralRewardsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ReferralRewardsViews.swift; path = UI/Common/ReferralRewardsViews.swift; sourceTree = "<group>"; };
+		AA0200392900000100000039 /* DashboardTabsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DashboardTabsViews.swift; path = UI/Dashboard/DashboardTabsViews.swift; sourceTree = "<group>"; };
+		AA02003A290000010000003A /* DrivingVoiceCheckViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrivingVoiceCheckViews.swift; path = UI/Challenges/DrivingVoiceCheckViews.swift; sourceTree = "<group>"; };
 		AA0200322900000100000032 /* AppGroupConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupConstants.swift; sourceTree = "<group>"; };
 		AA0200332900000100000033 /* SharedShieldConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedShieldConfig.swift; sourceTree = "<group>"; };
 
@@ -267,6 +275,10 @@
 				AA0200342900000100000034 /* ProductivityHubLibrary.swift */,
 				AA0200352900000100000035 /* ProductivityHubViews.swift */,
 				AA0200362900000100000036 /* ProductivityHubOfflinePack.swift */,
+				AA0200372900000100000037 /* MemoryScriptureViews.swift */,
+				AA0200382900000100000038 /* ReferralRewardsViews.swift */,
+				AA0200392900000100000039 /* DashboardTabsViews.swift */,
+				AA02003A290000010000003A /* DrivingVoiceCheckViews.swift */,
 			);
 			path = MakeTheMost;
 			sourceTree = "<group>";
@@ -500,6 +512,10 @@
 				AA0100342900000100000034 /* ProductivityHubLibrary.swift in Sources */,
 				AA0100352900000100000035 /* ProductivityHubViews.swift in Sources */,
 				AA0100362900000100000036 /* ProductivityHubOfflinePack.swift in Sources */,
+				AA0100372900000100000037 /* MemoryScriptureViews.swift in Sources */,
+				AA0100382900000100000038 /* ReferralRewardsViews.swift in Sources */,
+				AA0100392900000100000039 /* DashboardTabsViews.swift in Sources */,
+				AA01003A290000010000003A /* DrivingVoiceCheckViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -639,7 +655,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = NO;
@@ -660,7 +676,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = NO;
@@ -682,7 +698,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.app.DeviceActivityMonitorExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -704,7 +720,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.app.DeviceActivityMonitorExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -726,7 +742,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.app.ShieldConfigurationExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -748,7 +764,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.app.ShieldConfigurationExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -770,7 +786,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.app.ShieldActionExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -792,7 +808,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.app.ShieldActionExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -809,7 +825,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -827,7 +843,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makethemost.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

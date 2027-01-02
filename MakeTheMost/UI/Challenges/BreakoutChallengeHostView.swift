@@ -95,21 +95,61 @@ public struct BreakoutChallengeHostView: View {
     
     public let targetId: String
     public let targetName: String
+    public let isUrlTarget: Bool
     public let category: ChallengeCategory
     public let difficulty: ChallengeDifficulty
+    public let initialDrivingVoiceMode: Bool
     
     @State private var isCompleted: Bool = false
+    @State private var useDrivingPromptFallback: Bool
+    @State private var nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    private let drivingClock = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
     
     public init(
         targetId: String = "ALL_APPS",
         targetName: String = "Blocked App",
+        isUrlTarget: Bool = false,
         category: ChallengeCategory,
-        difficulty: ChallengeDifficulty
+        difficulty: ChallengeDifficulty,
+        initialDrivingVoiceMode: Bool = false
     ) {
         self.targetId = targetId
         self.targetName = targetName
+        self.isUrlTarget = isUrlTarget
         self.category = category
         self.difficulty = difficulty
+        self.initialDrivingVoiceMode = initialDrivingVoiceMode
+        _useDrivingPromptFallback = State(initialValue: initialDrivingVoiceMode)
+    }
+    
+    private var isDrivingEligible: Bool {
+        ChallengeEngine.isDrivingVoiceEligibleTarget(
+            targetIdentifier: targetId,
+            targetDisplayName: targetName,
+            isUrl: isUrlTarget
+        )
+    }
+    
+    private var remainingDrivingChecks: Int {
+        ChallengeEngine.remainingDrivingVoiceChecksThisHour(appState.drivingVoiceTimestamps, nowMs: nowMs)
+    }
+    
+    private var drivingCooldownMinutes: Int {
+        ChallengeEngine.minutesUntilNextDrivingVoiceCheck(appState.drivingVoiceTimestamps, nowMs: nowMs)
+    }
+    
+    private var isDrivingModeActive: Bool {
+        isDrivingEligible && useDrivingPromptFallback && remainingDrivingChecks > 0
+    }
+    
+    private var headerBadgeText: String {
+        if isDrivingModeActive {
+            return "MAKETHEMOST CHALLENGE • DRIVING SAFETY CHECK"
+        }
+        if category == .faithScripture && appState.memoryScriptureSettings.isUsingActiveCustomVerse {
+            return "MAKETHEMOST CHALLENGE • MEMORY VERSE"
+        }
+        return "MAKETHEMOST CHALLENGE • \(difficulty.displayName.uppercased())"
     }
     
     public var body: some View {
@@ -124,21 +164,25 @@ public struct BreakoutChallengeHostView: View {
             VStack(spacing: 0) {
                 // Header Section matching Android ChallengeScreen.kt
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("15-MIN TEMPORARY BYPASS CHALLENGE")
+                    Text(headerBadgeText)
                         .font(.system(size: 11, weight: .heavy))
-                        .foregroundColor(palette.warning)
+                        .foregroundColor(isDrivingModeActive ? palette.primary : palette.warning)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(palette.warning.opacity(0.16))
+                        .background((isDrivingModeActive ? palette.primary : palette.warning).opacity(0.16))
                         .cornerRadius(8)
                     
-                    Text(category.displayName)
+                    Text(isDrivingModeActive ? "Driving Voice Check" : category.displayName)
                         .font(.system(size: 24, weight: .heavy))
                         .foregroundColor(palette.textPrimary)
                     
-                    Text("Unlocking \(targetName) • Difficulty: \(difficulty.displayName)")
-                        .font(.system(size: 13))
-                        .foregroundColor(palette.textSecondary)
+                    Text(
+                        isDrivingModeActive
+                            ? "Speak the prompt below to unlock \(targetName) for \(ChallengeEngine.drivingVoiceUnlockMinutes) minutes."
+                            : "Complete this challenge to unlock \(targetName) for 15 minutes."
+                    )
+                    .font(.system(size: 13))
+                    .foregroundColor(palette.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 24)
@@ -147,43 +191,85 @@ public struct BreakoutChallengeHostView: View {
                 
                 Divider().background(palette.border)
                 
-                switch category {
-                case .physicalSquats:
-                    SquatsChallengeView(
-                        difficulty: difficulty,
-                        onCompleted: { isCompleted = true }
+                if isDrivingModeActive {
+                    DrivingPromptFallbackView(
+                        pledgeText: ChallengeEngine.buildDrivingPurposePledge(rawTargetName: targetName),
+                        originalCategoryLabel: category.displayName,
+                        remainingThisHour: remainingDrivingChecks,
+                        onBackToOriginal: {
+                            useDrivingPromptFallback = false
+                        },
+                        onCompleted: {
+                            // Direct 2-minute single-app unlock with zero intermediate "Done • Continue" tap!
+                            appState.completeDrivingVoiceUnlock(targetName: targetName)
+                        }
                     )
-                case .faithScripture:
-                    ScriptureTypingView(
-                        difficulty: difficulty,
-                        onCompleted: { isCompleted = true }
-                    )
-                case .productivityQuotes:
-                    WisdomQuotesView(
-                        difficulty: difficulty,
-                        onCompleted: { isCompleted = true }
-                    )
-                case .cognitiveMath:
-                    MathChallengeView(
-                        difficulty: difficulty,
-                        onCompleted: { isCompleted = true }
-                    )
+                } else {
+                    switch category {
+                    case .physicalSquats:
+                        SquatsChallengeView(
+                            difficulty: difficulty,
+                            onCompleted: { isCompleted = true }
+                        )
+                    case .faithScripture:
+                        ScriptureTypingView(
+                            difficulty: difficulty,
+                            onCompleted: { isCompleted = true }
+                        )
+                    case .productivityQuotes:
+                        WisdomQuotesView(
+                            difficulty: difficulty,
+                            onCompleted: { isCompleted = true }
+                        )
+                    case .cognitiveMath:
+                        MathChallengeView(
+                            difficulty: difficulty,
+                            onCompleted: { isCompleted = true }
+                        )
+                    }
+                    
+                    if isDrivingEligible {
+                        DrivingSpeakPromptTag(
+                            remainingThisHour: remainingDrivingChecks,
+                            cooldownMinutes: drivingCooldownMinutes,
+                            onClick: {
+                                nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+                                if remainingDrivingChecks > 0 {
+                                    useDrivingPromptFallback = true
+                                }
+                            }
+                        )
+                        .padding(.horizontal, 24)
+                        .padding(.top, 6)
+                    }
                 }
                 
-                // Bottom Cancel Action (unchanged per spec item 6)
+                // Bottom Cancel Action (unchanged per spec)
                 Button(action: {
                     appState.currentScreen = .dashboard
                 }) {
                     Text("Give Up & Keep 75% Compliance Streak Intact")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(palette.textSecondary)
+                        .foregroundColor(palette.primary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
+                        .background(palette.surface)
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(palette.border, lineWidth: 1)
+                        )
                 }
                 .padding(.horizontal, 24)
-                .padding(.bottom, 12)
+                .padding(.vertical, 12)
             }
             .background(palette.background.ignoresSafeArea())
+            .onAppear {
+                nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            }
+            .onReceive(drivingClock) { _ in
+                nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            }
         }
     }
 }

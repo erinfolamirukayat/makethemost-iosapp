@@ -5,13 +5,13 @@ import FamilyControls
 import ManagedSettings
 import DeviceActivity
 
-/// Pure policy evaluator for VoIP / CallKit active-call compatibility:
+/// Pure policy evaluator for VoIP / CallKit active-call compatibility (Upgrade 1):
 /// - System `CallKit` (`InCallService`) incoming/active call controls (Answer, Hang Up, Speakerphone, Bluetooth)
 ///   already run outside app shields at the iOS system level.
-/// - In addition, if the user switches into a VoIP call app (WhatsApp, Instagram, Messenger, Telegram) during
-///   an active or incoming call (`hasActiveVoipOrCellularCall == true`), app shields are temporarily suspended
-///   so in-app call controls work seamlessly, while **web domain shields stay enforced** so browsers remain blocked.
-/// - Immediately upon call hang-up (`hasActiveVoipOrCellularCall == false`), full app shields re-lock automatically.
+/// - Active cellular, VoIP, or Google Meet calls NEVER globally unshield all blocked apps or websites.
+/// - Instead, `shouldShieldApplications` and `shouldShieldWebDomains` remain `true` throughout active schedules,
+///   and at most the single `ApplicationToken` explicitly opened via `"Return to Active Call"` is exempted in
+///   `ManagedSettingsStore` (`except: exemptAppTokens`) and automatically re-locked the instant the call ends.
 public struct VoipCallShieldDisposition: Equatable {
     public let shouldShieldApplications: Bool
     public let shouldShieldWebDomains: Bool
@@ -28,6 +28,7 @@ public enum VoipCallShieldPolicy {
         isInRewardWindow: Bool,
         hasActiveVoipOrCellularCall: Bool
     ) -> VoipCallShieldDisposition {
+        _ = hasActiveVoipOrCellularCall
         guard scheduleRequiresShield, !isInRewardWindow else {
             return VoipCallShieldDisposition(
                 shouldShieldApplications: false,
@@ -35,14 +36,7 @@ public enum VoipCallShieldPolicy {
             )
         }
 
-        if hasActiveVoipOrCellularCall {
-            // Allow in-app VoIP call controls (Speakerphone / Bluetooth / Video) while keeping web domains blocked
-            return VoipCallShieldDisposition(
-                shouldShieldApplications: false,
-                shouldShieldWebDomains: true
-            )
-        }
-
+        // Never globally unshield all blocked apps during a call; single-app token exemption is scoped per token.
         return VoipCallShieldDisposition(
             shouldShieldApplications: true,
             shouldShieldWebDomains: true
@@ -51,11 +45,13 @@ public enum VoipCallShieldPolicy {
 }
 
 /// Primary coordinator for FamilyControls, ManagedSettings, DeviceActivity monitoring,
-/// and CallKit (`CXCallObserver`) active VoIP call compatibility.
-/// Implements all 3 blocking triggers including exact 15:00 background re-lock + instant VoIP hang-up re-lock.
+/// single-app CallKit (`CXCallObserver`) active-call exemptions (Upgrade 1),
+/// hourly 3–5 minute Quick Pauses (Upgrade 6), and 2-minute single-app Driving Voice unlocks (Upgrade 10).
 public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserverDelegate {
     public static let shared = ScreenTimeManager()
     public static let bypassRelockActivityName = "mtm_bypass_relock"
+    public static let pauseRelockActivityName = "mtm_pause_relock"
+    public static let drivingRelockActivityName = "mtm_driving_relock"
     
     @Published public private(set) var isAuthorized: Bool = false
     @Published public var activitySelection = FamilyActivitySelection()
@@ -67,24 +63,33 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
     private let activityCenter = DeviceActivityCenter()
     private let callObserver = CXCallObserver()
     private var rewardTimer: AnyCancellable?
+    private var wasAnySchedulePausedOnLastTick: Bool = false
+    private var wasDrivingSingleAppUnlockedOnLastTick: Bool = false
     
     private override init() {
         super.init()
         callObserver.setDelegate(self, queue: .main)
-        self.isVoipCallActive = callObserver.calls.contains { !$0.hasEnded }
+        let activeCall = callObserver.calls.contains { !$0.hasEnded }
+        self.isVoipCallActive = activeCall
+        if !activeCall {
+            AppGroupStorage.shared.clearActiveCallExemptApplicationToken()
+        }
         checkAuthorizationStatus()
         loadPersistedSelection()
         startRewardWindowTicker()
     }
     
-    // MARK: - CallKit (`CXCallObserverDelegate`) Active VoIP Call Compatibility
+    // MARK: - CallKit (`CXCallObserverDelegate`) Single-App Active Call Compatibility (Upgrade 1)
     
     public func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
         let activeCallPresent = callObserver.calls.contains { !$0.hasEnded }
         let changed = (self.isVoipCallActive != activeCallPresent)
         self.isVoipCallActive = activeCallPresent
+        if !activeCallPresent {
+            // Immediately revoke any single-app active-call exemption on hang-up!
+            AppGroupStorage.shared.clearActiveCallExemptApplicationToken()
+        }
         if changed || call.hasEnded {
-            // Immediately suspend app shields during an active VoIP call OR immediately re-lock on hang-up!
             evaluateAndApplyShields()
         }
     }
@@ -134,18 +139,23 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         evaluateAndApplyShields()
     }
     
-    // MARK: - Shield Evaluation & Application (Trigger 1 + CallKit VoIP Awareness)
+    // MARK: - Shield Evaluation & Application (Single-App Call & Driving Exemptions + Quick Pause Awareness)
     
     public func evaluateAndApplyShields() {
-        let schedules = AppGroupStorage.shared.loadSchedules()
+        let storage = AppGroupStorage.shared
+        let schedules = storage.loadSchedules()
         let hasActiveWindow = ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: schedules)
         if !hasActiveWindow {
             clearExpiredOrInactiveRewardWindow()
         }
-        let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: schedules)
+        
         let activeCallPresent = callObserver.calls.contains { !$0.hasEnded }
         self.isVoipCallActive = activeCallPresent
+        if !activeCallPresent {
+            storage.clearActiveCallExemptApplicationToken()
+        }
         
+        let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: schedules)
         let disposition = VoipCallShieldPolicy.evaluate(
             scheduleRequiresShield: decision.shouldShield,
             isInRewardWindow: decision.inRewardWindow,
@@ -170,16 +180,24 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         shieldWebDomains: Bool = true
     ) {
         let storage = AppGroupStorage.shared
+        let now = Date()
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        let pauseStates = storage.loadSchedulePauseStates()
         let allSchedules = storage.loadSchedules()
-        let currentlyActiveSchedules = allSchedules.filter { ScheduleEvaluator.isScheduleCurrentlyActive(schedule: $0) }
-        let schedule = activeSchedule ?? currentlyActiveSchedules.first ?? allSchedules.first
         
-        // Merge per-schedule FamilyActivitySelection tokens strictly across currently active schedules.
-        // Screen Time shielding (`shield.applications`, `shield.applicationCategories`, and web domain blocks)
-        // is ALWAYS enforced directly via Apple's Screen Time API with zero Apple Shortcuts setup required.
-        let schedulesToMerge = currentlyActiveSchedules.isEmpty
+        // Only merge shields for schedules that are currently active AND NOT inside a 3–5m Quick Pause
+        let currentlyActiveUnpausedSchedules = allSchedules.filter { sched in
+            guard ScheduleEvaluator.isScheduleCurrentlyActive(schedule: sched, now: now) else { return false }
+            if let pause = pauseStates[sched.id], pause.isCurrentlyPaused(nowMs: nowMs) {
+                return false
+            }
+            return true
+        }
+        
+        let schedule = activeSchedule ?? currentlyActiveUnpausedSchedules.first ?? allSchedules.first
+        let schedulesToMerge = currentlyActiveUnpausedSchedules.isEmpty
             ? (schedule.map { [$0] } ?? [])
-            : currentlyActiveSchedules
+            : currentlyActiveUnpausedSchedules
         
         var mergedAppSelection = FamilyActivitySelection()
         var mergedWebSelection = FamilyActivitySelection()
@@ -198,7 +216,18 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         let effectiveAppSelection: FamilyActivitySelection = decodedAnyScheduleTokens ? mergedAppSelection : activitySelection
         let effectiveWebSelection: FamilyActivitySelection = decodedAnyScheduleTokens ? mergedWebSelection : activitySelection
         
-        // Build custom web domain set strictly from currently active schedules' URL targets
+        // Build single-app exemptions (at most 1 active-call app token + at most 1 2-min driving messaging/email token)
+        var exemptAppTokens = Set<ApplicationToken>()
+        if callObserver.calls.contains(where: { !$0.hasEnded }),
+           let activeCallToken = storage.loadActiveCallExemptApplicationToken() {
+            exemptAppTokens.insert(activeCallToken)
+        }
+        if let drivingUnlock = storage.loadActiveDrivingSingleAppUnlock(nowMs: nowMs),
+           let tokenData = drivingUnlock.tokenData,
+           let drivingToken = try? JSONDecoder().decode(ApplicationToken.self, from: tokenData) {
+            exemptAppTokens.insert(drivingToken)
+        }
+        
         let customDomains: Set<WebDomain> = Set(
             schedulesToMerge
                 .flatMap { $0.targetConfigs }
@@ -237,21 +266,26 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
                 challengeButtonTitle: "Bypass via \(schedule?.challengeCategory.displayName ?? "Challenge")"
             )
         }
-        AppGroupStorage.shared.updateShieldConfig(shieldConfig)
+        storage.updateShieldConfig(shieldConfig)
         
         #if !targetEnvironment(simulator)
         if shieldApplications {
-            managedStore.shield.applications = effectiveAppSelection.applicationTokens.isEmpty ? nil : effectiveAppSelection.applicationTokens
+            let shieldedApps = effectiveAppSelection.applicationTokens.subtracting(exemptAppTokens)
+            managedStore.shield.applications = shieldedApps.isEmpty ? nil : shieldedApps
             if effectiveAppSelection.categoryTokens.isEmpty {
                 managedStore.shield.applicationCategories = nil
             } else {
-                managedStore.shield.applicationCategories = .specific(effectiveAppSelection.categoryTokens)
+                managedStore.shield.applicationCategories = .specific(
+                    effectiveAppSelection.categoryTokens,
+                    except: exemptAppTokens
+                )
             }
         } else {
             managedStore.shield.applications = nil
             managedStore.shield.applicationCategories = nil
         }
         
+        // Web domains ALWAYS remain shielded during calls and driving single-app checks
         if shieldWebDomains {
             managedStore.shield.webDomains = effectiveWebSelection.webDomainTokens.isEmpty ? nil : effectiveWebSelection.webDomainTokens
             if effectiveWebSelection.categoryTokens.isEmpty {
@@ -290,7 +324,7 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         }
     }
     
-    // MARK: - Trigger 3: 15-Minute Bypass & Exact 15:00 Background Re-Lock
+    // MARK: - Trigger 3: 15-Minute Bypass, 3–5m Quick Pause, & 2-Min Single-App Driving Relock
     
     public func activate15MinuteRewardWindow() {
         let schedules = AppGroupStorage.shared.loadSchedules()
@@ -301,7 +335,40 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         }
         AppGroupStorage.shared.grant15MinuteRewardWindow()
         liftShields()
-        scheduleExact15MinuteBackgroundRelock()
+        let expiryDate = Date().addingTimeInterval(AppGroupConstants.defaultRewardWindowSeconds)
+        scheduleOneShotBackgroundRelock(activityName: Self.bypassRelockActivityName, at: expiryDate)
+        startRewardWindowTicker()
+    }
+    
+    /// Upgrade 6: Immediately applies the 3-min or 5-min Quick Pause and schedules automatic re-shielding at `untilMs`.
+    public func activateQuickPause(untilMs: Int64) {
+        wasAnySchedulePausedOnLastTick = true
+        evaluateAndApplyShields()
+        let expiryDate = Date(timeIntervalSince1970: Double(untilMs) / 1000.0)
+        scheduleOneShotBackgroundRelock(activityName: Self.pauseRelockActivityName, at: expiryDate)
+        startRewardWindowTicker()
+    }
+    
+    /// Upgrade 10: Unshields ONLY the single intercepted messaging/email `ApplicationToken` for 2 minutes
+    /// while keeping all other blocked apps, categories, and websites shielded, auto-reshielding at 2:00.
+    public func activate2MinuteDrivingSingleAppUnlock(targetName: String) {
+        let storage = AppGroupStorage.shared
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let expiresAtMs = nowMs + Int64(ChallengeEngine.drivingVoiceUnlockMinutes * 60 * 1000)
+        let tokenData = storage.loadLastInterceptedApplicationToken().flatMap { try? JSONEncoder().encode($0) }
+        
+        storage.saveDrivingSingleAppUnlock(
+            AppGroupStorage.DrivingSingleAppUnlock(
+                tokenData: tokenData,
+                targetName: targetName,
+                expiresAtMs: expiresAtMs
+            )
+        )
+        wasDrivingSingleAppUnlockedOnLastTick = true
+        evaluateAndApplyShields()
+        
+        let expiryDate = Date(timeIntervalSince1970: Double(expiresAtMs) / 1000.0)
+        scheduleOneShotBackgroundRelock(activityName: Self.drivingRelockActivityName, at: expiryDate)
         startRewardWindowTicker()
     }
     
@@ -319,18 +386,15 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         }
     }
     
-    /// Schedules a DeviceActivitySchedule starting at exact minute 15:00 so DeviceActivityMonitorExtension
-    /// wakes in the background and immediately re-applies ManagedSettingsStore shields even while the user
-    /// is actively inside the unshielded app.
-    private func scheduleExact15MinuteBackgroundRelock() {
+    /// Schedules a one-shot `DeviceActivitySchedule` whose `intervalDidStart` fires at `expiryDate`
+    /// (with a 20-minute window length to satisfy Apple's >=15-minute interval requirement) so
+    /// `DeviceActivityMonitorExtension` wakes in the background and re-applies `ManagedSettingsStore` shields.
+    private func scheduleOneShotBackgroundRelock(activityName: String, at expiryDate: Date) {
         #if !targetEnvironment(simulator)
-        let relockName = DeviceActivityName(Self.bypassRelockActivityName)
+        let relockName = DeviceActivityName(activityName)
         activityCenter.stopMonitoring([relockName])
         
-        let expiryDate = Date().addingTimeInterval(AppGroupConstants.defaultRewardWindowSeconds)
-        // Interval must be >= 15m per Apple DeviceActivityCenter rules; intervalDidStart fires at exact expiryDate!
         let windowEndDate = expiryDate.addingTimeInterval(20 * 60)
-        
         let calendar = Calendar.current
         let startComps = calendar.dateComponents([.hour, .minute, .second], from: expiryDate)
         let endComps = calendar.dateComponents([.hour, .minute, .second], from: windowEndDate)
@@ -344,7 +408,7 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
         do {
             try activityCenter.startMonitoring(relockName, during: relockSchedule)
         } catch {
-            print("ScreenTimeManager: Failed to schedule 15-min relock monitor: \(error.localizedDescription)")
+            print("ScreenTimeManager: Failed to schedule relock monitor (\(activityName)): \(error.localizedDescription)")
         }
         #endif
     }
@@ -355,21 +419,40 @@ public final class ScreenTimeManager: NSObject, ObservableObject, CXCallObserver
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self = self else { return }
-                let schedules = AppGroupStorage.shared.loadSchedules()
+                let storage = AppGroupStorage.shared
+                let schedules = storage.loadSchedules()
                 if !ScheduleEvaluator.hasAnyActiveScheduleWindow(schedules: schedules) {
-                    if self.rewardWindowRemainingSeconds > 0 || AppGroupStorage.shared.isRewardWindowActive() {
+                    if self.rewardWindowRemainingSeconds > 0 || storage.isRewardWindowActive() {
                         self.clearExpiredOrInactiveRewardWindow()
                         self.liftShields()
                     }
+                    self.wasAnySchedulePausedOnLastTick = false
+                    self.wasDrivingSingleAppUnlockedOnLastTick = false
                     return
                 }
                 
-                let wasRewarded = self.rewardWindowRemainingSeconds > 0
-                let remaining = AppGroupStorage.shared.remainingRewardSeconds()
-                self.rewardWindowRemainingSeconds = remaining
+                let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
                 
-                if wasRewarded && remaining <= 0 {
-                    // Exact app-side re-lock at 15:00
+                // 1. Check 15-minute bypass expiry
+                let wasRewarded = self.rewardWindowRemainingSeconds > 0
+                let remaining = storage.remainingRewardSeconds()
+                self.rewardWindowRemainingSeconds = remaining
+                let rewardJustExpired = (wasRewarded && remaining <= 0)
+                
+                // 2. Check 3–5 minute Quick Pause expiry
+                let pauseStates = storage.loadSchedulePauseStates()
+                let isAnyPausedNow = schedules.contains { sched in
+                    pauseStates[sched.id]?.isCurrentlyPaused(nowMs: nowMs) == true
+                }
+                let pauseJustExpired = (self.wasAnySchedulePausedOnLastTick && !isAnyPausedNow)
+                self.wasAnySchedulePausedOnLastTick = isAnyPausedNow
+                
+                // 3. Check 2-minute Driving Voice single-app unlock expiry
+                let isDrivingUnlockedNow = (storage.loadActiveDrivingSingleAppUnlock(nowMs: nowMs) != nil)
+                let drivingJustExpired = (self.wasDrivingSingleAppUnlockedOnLastTick && !isDrivingUnlockedNow)
+                self.wasDrivingSingleAppUnlockedOnLastTick = isDrivingUnlockedNow
+                
+                if rewardJustExpired || pauseJustExpired || drivingJustExpired {
                     self.evaluateAndApplyShields()
                 }
             }

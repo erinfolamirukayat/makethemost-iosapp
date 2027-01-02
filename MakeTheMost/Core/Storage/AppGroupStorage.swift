@@ -1,5 +1,6 @@
 import Foundation
 import FamilyControls
+import ManagedSettings
 
 /// Manages strictly on-device persistence in the shared App Group UserDefaults container
 /// so both the main app and Screen Time extensions have immediate synchronized access.
@@ -66,30 +67,39 @@ public final class AppGroupStorage {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
 
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         if !resolvedEmail.isEmpty {
             let scopedKey = scheduleKey(for: resolvedEmail)
             if let scopedData = defaults.data(forKey: scopedKey),
                let decoded = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: scopedData) {
-                // Ensure active extension key mirrors signed-in user's schedules
-                if loadUserAccount()?.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == resolvedEmail {
+                let (promoted, didPromote) = MakeTheMostSchedule.resolveDuePendingChanges(schedules: decoded, nowMs: nowMs)
+                if didPromote {
+                    saveSchedules(promoted, forEmail: resolvedEmail)
+                } else if loadUserAccount()?.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == resolvedEmail {
                     defaults.set(scopedData, forKey: AppGroupConstants.keySchedules)
                 }
-                return decoded
+                return promoted
             }
             // One-time migration from legacy unscoped key if present
             if let legacyData = defaults.data(forKey: AppGroupConstants.keySchedules),
                let legacyDecoded = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: legacyData),
                !legacyDecoded.isEmpty {
-                defaults.set(legacyData, forKey: scopedKey)
-                return legacyDecoded
+                let (promoted, _) = MakeTheMostSchedule.resolveDuePendingChanges(schedules: legacyDecoded, nowMs: nowMs)
+                saveSchedules(promoted, forEmail: resolvedEmail)
+                return promoted
             }
             return []
         }
 
-        guard let data = defaults.data(forKey: AppGroupConstants.keySchedules) else {
+        guard let data = defaults.data(forKey: AppGroupConstants.keySchedules),
+              let decoded = try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data) else {
             return []
         }
-        return (try? JSONDecoder().decode([MakeTheMostSchedule].self, from: data)) ?? []
+        let (promoted, didPromote) = MakeTheMostSchedule.resolveDuePendingChanges(schedules: decoded, nowMs: nowMs)
+        if didPromote, let newData = try? JSONEncoder().encode(promoted) {
+            defaults.set(newData, forKey: AppGroupConstants.keySchedules)
+        }
+        return promoted
     }
 
     public func saveSchedules(_ schedules: [MakeTheMostSchedule], forEmail email: String? = nil) {
@@ -291,6 +301,14 @@ public final class AppGroupStorage {
         defaults.removeObject(forKey: AppGroupConstants.keyActiveBypasses)
         defaults.removeObject(forKey: "mtm_daily_summaries_json")
         defaults.removeObject(forKey: "mtm_custom_motivation_cards")
+        defaults.removeObject(forKey: "mtm_schedule_pause_states_json")
+        defaults.removeObject(forKey: "mtm_driving_voice_timestamps_json")
+        defaults.removeObject(forKey: "mtm_driving_single_app_unlock_json")
+        defaults.removeObject(forKey: "mtm_active_call_exempt_token_data")
+        if !cleanEmail.isEmpty {
+            defaults.removeObject(forKey: memoryScriptureKey(for: cleanEmail))
+            defaults.removeObject(forKey: referralStatusKey(for: cleanEmail))
+        }
         defaults.removeObject(forKey: Self.keyBannerDismissed)
         defaults.removeObject(forKey: Self.keyVerifiedDays)
     }
@@ -465,5 +483,198 @@ public final class AppGroupStorage {
             return nil
         }
         return selection
+    }
+
+    // MARK: - Hourly 3–5 Minute Quick Pause States (Upgrade 6)
+
+    public func loadSchedulePauseStates() -> [String: SchedulePauseState] {
+        guard let data = defaults.data(forKey: "mtm_schedule_pause_states_json"),
+              let map = try? JSONDecoder().decode([String: SchedulePauseState].self, from: data) else {
+            return [:]
+        }
+        return map
+    }
+
+    public func saveSchedulePauseStates(_ states: [String: SchedulePauseState]) {
+        if let data = try? JSONEncoder().encode(states) {
+            defaults.set(data, forKey: "mtm_schedule_pause_states_json")
+        }
+    }
+
+    public func loadSchedulePauseState(for scheduleId: String) -> SchedulePauseState? {
+        loadSchedulePauseStates()[scheduleId]
+    }
+
+    public func saveSchedulePauseState(_ state: SchedulePauseState?, for scheduleId: String) {
+        var all = loadSchedulePauseStates()
+        if let state = state {
+            all[scheduleId] = state
+        } else {
+            all.removeValue(forKey: scheduleId)
+        }
+        saveSchedulePauseStates(all)
+    }
+
+    // MARK: - Global Custom Memory Scripture Persistence (Upgrade 8 — Scoped per User Email)
+
+    private func memoryScriptureKey(for email: String) -> String {
+        "mtm_memory_scripture_\(email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    }
+
+    public func loadMemoryScriptureSettings(forEmail email: String? = nil) -> MemoryScriptureSettings {
+        let cleanEmail = (email ?? loadUserAccount()?.email ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let key = cleanEmail.isEmpty ? "mtm_memory_scripture_guest" : memoryScriptureKey(for: cleanEmail)
+        guard let data = defaults.data(forKey: key),
+              let decoded = try? JSONDecoder().decode(MemoryScriptureSettings.self, from: data) else {
+            return MemoryScriptureSettings()
+        }
+        return decoded
+    }
+
+    public func saveMemoryScriptureSettings(_ settings: MemoryScriptureSettings, forEmail email: String? = nil) {
+        let cleanEmail = (email ?? loadUserAccount()?.email ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let key = cleanEmail.isEmpty ? "mtm_memory_scripture_guest" : memoryScriptureKey(for: cleanEmail)
+        if let data = try? JSONEncoder().encode(settings) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    // MARK: - 5-Friend Referral Status & Deep-Link Signup Code (Upgrade 9)
+
+    private func referralStatusKey(for email: String) -> String {
+        "mtm_referral_status_\(email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    }
+
+    public func loadReferralStatus(forAccount account: UserAccount? = nil) -> ReferralStatus {
+        let acc = account ?? loadUserAccount()
+        let cleanEmail = (acc?.email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let fallbackCode = acc.map {
+            ReferralHelper.generateLocalReferralCode(fullName: $0.fullName, userId: $0.id, email: $0.email)
+        } ?? ""
+
+        guard !cleanEmail.isEmpty,
+              let data = defaults.data(forKey: referralStatusKey(for: cleanEmail)),
+              var decoded = try? JSONDecoder().decode(ReferralStatus.self, from: data) else {
+            return ReferralStatus(referralCode: fallbackCode)
+        }
+        if decoded.referralCode.isEmpty && !fallbackCode.isEmpty {
+            decoded.referralCode = fallbackCode
+        }
+        return decoded
+    }
+
+    public func saveReferralStatus(_ status: ReferralStatus, forEmail email: String? = nil) {
+        let cleanEmail = (email ?? loadUserAccount()?.email ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard !cleanEmail.isEmpty else { return }
+        if let data = try? JSONEncoder().encode(status) {
+            defaults.set(data, forKey: referralStatusKey(for: cleanEmail))
+        }
+    }
+
+    public var pendingSignupReferralCode: String? {
+        get {
+            let raw = defaults.string(forKey: "mtm_pending_signup_referral_code")
+            let clean = ReferralHelper.normalizeReferralCode(raw)
+            return clean.isEmpty ? nil : clean
+        }
+        set {
+            let clean = ReferralHelper.normalizeReferralCode(newValue)
+            if !clean.isEmpty {
+                defaults.set(clean, forKey: "mtm_pending_signup_referral_code")
+            } else {
+                defaults.removeObject(forKey: "mtm_pending_signup_referral_code")
+            }
+        }
+    }
+
+    // MARK: - Single-App Token Storage for Active Calls (Upgrade 1) & 2-Min Driving Unlock (Upgrade 10)
+
+    public func saveActiveCallExemptApplicationToken(_ token: ApplicationToken) {
+        if let data = try? JSONEncoder().encode(token) {
+            defaults.set(data, forKey: "mtm_active_call_exempt_token_data")
+        }
+    }
+
+    public func loadActiveCallExemptApplicationToken() -> ApplicationToken? {
+        guard let data = defaults.data(forKey: "mtm_active_call_exempt_token_data") else { return nil }
+        return try? JSONDecoder().decode(ApplicationToken.self, from: data)
+    }
+
+    public func clearActiveCallExemptApplicationToken() {
+        defaults.removeObject(forKey: "mtm_active_call_exempt_token_data")
+    }
+
+    public func saveLastInterceptedApplicationToken(_ token: ApplicationToken?) {
+        if let token = token, let data = try? JSONEncoder().encode(token) {
+            defaults.set(data, forKey: "mtm_last_intercepted_app_token_data")
+        } else {
+            defaults.removeObject(forKey: "mtm_last_intercepted_app_token_data")
+        }
+    }
+
+    public func loadLastInterceptedApplicationToken() -> ApplicationToken? {
+        guard let data = defaults.data(forKey: "mtm_last_intercepted_app_token_data") else { return nil }
+        return try? JSONDecoder().decode(ApplicationToken.self, from: data)
+    }
+
+    public var lastInterceptedTargetIsUrl: Bool {
+        get { defaults.bool(forKey: "mtm_last_intercepted_is_url") }
+        set { defaults.set(newValue, forKey: "mtm_last_intercepted_is_url") }
+    }
+
+    public struct DrivingSingleAppUnlock: Codable, Equatable {
+        public let tokenData: Data?
+        public let targetName: String
+        public let expiresAtMs: Int64
+
+        public init(tokenData: Data?, targetName: String, expiresAtMs: Int64) {
+            self.tokenData = tokenData
+            self.targetName = targetName
+            self.expiresAtMs = expiresAtMs
+        }
+
+        public func isActive(nowMs: Int64) -> Bool {
+            expiresAtMs > nowMs
+        }
+    }
+
+    public func saveDrivingSingleAppUnlock(_ unlock: DrivingSingleAppUnlock?) {
+        if let unlock = unlock, let data = try? JSONEncoder().encode(unlock) {
+            defaults.set(data, forKey: "mtm_driving_single_app_unlock_json")
+        } else {
+            defaults.removeObject(forKey: "mtm_driving_single_app_unlock_json")
+        }
+    }
+
+    public func loadActiveDrivingSingleAppUnlock(nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> DrivingSingleAppUnlock? {
+        guard let data = defaults.data(forKey: "mtm_driving_single_app_unlock_json"),
+              let decoded = try? JSONDecoder().decode(DrivingSingleAppUnlock.self, from: data) else {
+            return nil
+        }
+        guard decoded.isActive(nowMs: nowMs) else {
+            defaults.removeObject(forKey: "mtm_driving_single_app_unlock_json")
+            return nil
+        }
+        return decoded
+    }
+
+    public func loadDrivingVoiceTimestamps() -> [Int64] {
+        guard let data = defaults.data(forKey: "mtm_driving_voice_timestamps_json"),
+              let arr = try? JSONDecoder().decode([Int64].self, from: data) else {
+            return []
+        }
+        return arr
+    }
+
+    public func saveDrivingVoiceTimestamps(_ timestamps: [Int64]) {
+        if let data = try? JSONEncoder().encode(timestamps) {
+            defaults.set(data, forKey: "mtm_driving_voice_timestamps_json")
+        }
     }
 }

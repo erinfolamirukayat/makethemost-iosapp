@@ -410,9 +410,9 @@ final class MakeTheMostTests: XCTestCase {
         )
     }
 
-    // MARK: - 8. Incoming / Active Social & VoIP Calls Compatibility
+    // MARK: - 8. Upgrade 1: Single-App Active Call Safety (Never Globally Unshielding All Blocked Apps)
 
-    func testVoipCallShieldPolicyUnlocksAppsDuringCallAndRelocksImmediatelyOnHangUp() {
+    func testVoipCallShieldPolicyNeverGloballyUnshieldsAppsDuringActiveCalls() {
         // Normal active focus window (no call): both apps & web domains are shielded
         let normalFocus = VoipCallShieldPolicy.evaluate(
             scheduleRequiresShield: true,
@@ -422,16 +422,17 @@ final class MakeTheMostTests: XCTestCase {
         XCTAssertTrue(normalFocus.shouldShieldApplications)
         XCTAssertTrue(normalFocus.shouldShieldWebDomains)
 
-        // Incoming / active VoIP call: app shields pause for Speakerphone/Bluetooth controls while web domains stay blocked
+        // Active cellular / VoIP / Google Meet call: global app & web shields MUST stay ON
+        // (only the single calling ApplicationToken tapped via "Return to Active Call" is exempted per token!)
         let duringVoipCall = VoipCallShieldPolicy.evaluate(
             scheduleRequiresShield: true,
             isInRewardWindow: false,
             hasActiveVoipOrCellularCall: true
         )
-        XCTAssertFalse(duringVoipCall.shouldShieldApplications)
+        XCTAssertTrue(duringVoipCall.shouldShieldApplications)
         XCTAssertTrue(duringVoipCall.shouldShieldWebDomains)
 
-        // Hang-up: immediately re-locks all distracting apps & web domains
+        // Hang-up: full shields remain enforced
         let afterHangUp = VoipCallShieldPolicy.evaluate(
             scheduleRequiresShield: true,
             isInRewardWindow: false,
@@ -729,5 +730,414 @@ final class MakeTheMostTests: XCTestCase {
         XCTAssertEqual(storage.pendingInterceptedTargetName, "Instagram")
         XCTAssertEqual(storage.consumePendingInterceptedTargetName(), "Instagram")
         XCTAssertNil(storage.pendingInterceptedTargetName)
+    }
+
+    // MARK: - 12. Android v1.0.9 (v25) Parity Suite — Upgrades 2 through 10
+
+    func testUpgrade2And3CustomUrl120CharCapCompanionDomainsAnd60CharCardCap() {
+        XCTAssertEqual(PresetCatalog.maxCustomUrlLength, 120)
+        XCTAssertEqual(PresetCatalog.maxCustomCardLength, 60)
+
+        // Valid URL normalization strips protocol, www, path, query, and hash
+        let (okClean, domainClean) = PresetCatalog.validateAndNormalizeUrl("  HTTPS://www.Reddit.com/r/productivity?sort=top#1 ")
+        XCTAssertTrue(okClean)
+        XCTAssertEqual(domainClean, "reddit.com")
+
+        // > 120-char URL rejected cleanly
+        let over120Url = "https://sub." + String(repeating: "a", count: 112) + ".com"
+        XCTAssertGreaterThan(over120Url.count, 120)
+        let (okOver, errOver) = PresetCatalog.validateAndNormalizeUrl(over120Url)
+        XCTAssertFalse(okOver)
+        XCTAssertTrue(errOver.contains("120"))
+
+        // Companion browser loophole suggestions + 2-domain preview cap
+        let selectedApps = [
+            InterceptionTargetConfig(identifier: "com.burbn.instagram", displayName: "Instagram (Social)", isUrl: false),
+            InterceptionTargetConfig(identifier: "com.zhiliaoapp.musically", displayName: "TikTok (Social)", isUrl: false),
+            InterceptionTargetConfig(identifier: "com.google.ios.youtube", displayName: "YouTube (Video)", isUrl: false),
+            InterceptionTargetConfig(identifier: "com.reddit.Reddit", displayName: "Reddit (Social)", isUrl: false),
+            InterceptionTargetConfig(identifier: "youtube.com", displayName: "youtube.com", isUrl: true) // already selected!
+        ]
+        let missingCompanions = PresetCatalog.findUnselectedCompanionWebsites(selectedTargets: selectedApps)
+        XCTAssertEqual(missingCompanions.map(\.identifier), ["instagram.com", "tiktok.com", "reddit.com"])
+        XCTAssertEqual(
+            PresetCatalog.formatCompanionDomainsPreview(missingCompanions.map(\.identifier)),
+            "instagram.com, tiktok.com +1 more"
+        )
+        XCTAssertEqual(
+            PresetCatalog.formatCompanionDomainsPreview(["instagram.com", "tiktok.com"]),
+            "instagram.com, tiktok.com"
+        )
+    }
+
+    func testUpgrade4FocusPresetsUniqueNamingMondayFirstDaysAndDaytimeOverScheduling() {
+        XCTAssertEqual(PresetCatalog.focusWindowPresets.count, 5)
+        XCTAssertEqual(PresetCatalog.focusWindowPresets[0].title, "Deep Work Launch")
+        XCTAssertEqual(PresetCatalog.focusWindowPresets[4].title, "Nightfall Sanctuary")
+
+        // Auto-incrementing unique schedule names: "Deep Work Launch" -> "Deep Work Launch (2)" -> "Deep Work Launch (3)"
+        let existing = [
+            MakeTheMostSchedule(id: "s1", name: "Deep Work Launch"),
+            MakeTheMostSchedule(id: "s2", name: "Deep Work Launch (2)")
+        ]
+        XCTAssertEqual(
+            PresetCatalog.resolveUniqueScheduleName(proposedName: "Deep Work Launch", existingSchedules: existing),
+            "Deep Work Launch (3)"
+        )
+        // Keeping own name while editing same schedule ID does not increment
+        XCTAssertEqual(
+            PresetCatalog.resolveUniqueScheduleName(proposedName: "Deep Work Launch", excludingId: "s1", existingSchedules: existing),
+            "Deep Work Launch"
+        )
+
+        // Monday-first active days summary (Swift Calendar: 1 = Sun, 2 = Mon .. 7 = Sat)
+        XCTAssertEqual(ScheduleEvaluator.formatActiveDaysSummary(activeDaysOfWeek: [1, 2, 3, 4, 5, 6, 7]), "Every day")
+        XCTAssertEqual(ScheduleEvaluator.formatActiveDaysSummary(activeDaysOfWeek: [2, 3, 4, 5, 6]), "Weekdays")
+        XCTAssertEqual(ScheduleEvaluator.formatActiveDaysSummary(activeDaysOfWeek: [1, 7]), "Weekends")
+        XCTAssertEqual(ScheduleEvaluator.formatActiveDaysSummary(activeDaysOfWeek: [1, 2, 4, 6]), "Mon, Wed, Fri, Sun")
+
+        // Overnight sleep schedule (9:30 PM – 6:30 AM = 9h total, only 60m inside 6:00 AM–10:00 PM) MUST NOT warn!
+        XCTAssertEqual(
+            ScheduleEvaluator.calculateDaytimeScheduleMinutes(startTimeMinutes: 21 * 60 + 30, endTimeMinutes: 6 * 60 + 30),
+            60
+        )
+        XCTAssertFalse(
+            ScheduleEvaluator.isLongDaytimeSchedule(startTimeMinutes: 21 * 60 + 30, endTimeMinutes: 6 * 60 + 30)
+        )
+        XCTAssertFalse(
+            ScheduleEvaluator.shouldWarnAboutOverScheduling(
+                startTimeMinutes: 21 * 60 + 30,
+                endTimeMinutes: 6 * 60 + 30,
+                activeDaysCount: 7,
+                selectedTargetsCount: 10
+            )
+        )
+
+        // Long 11-hour daytime schedule (8:00 AM – 7:00 PM = 660m daytime) triggers gentle heads-up
+        XCTAssertEqual(
+            ScheduleEvaluator.calculateDaytimeScheduleMinutes(startTimeMinutes: 8 * 60, endTimeMinutes: 19 * 60),
+            660
+        )
+        XCTAssertTrue(ScheduleEvaluator.isLongDaytimeSchedule(startTimeMinutes: 8 * 60, endTimeMinutes: 19 * 60))
+        XCTAssertTrue(
+            ScheduleEvaluator.shouldWarnAboutOverScheduling(
+                startTimeMinutes: 8 * 60,
+                endTimeMinutes: 19 * 60,
+                activeDaysCount: 5,
+                selectedTargetsCount: 2
+            )
+        )
+    }
+
+    func testUpgrade5SmartStrictnessWindowEndStagingAndPendingPromotion() {
+        let ig = InterceptionTargetConfig(identifier: "instagram.com", displayName: "instagram.com", isUrl: true)
+        let tt = InterceptionTargetConfig(identifier: "tiktok.com", displayName: "tiktok.com", isUrl: true)
+
+        let activeOriginal = MakeTheMostSchedule(
+            id: "sched-active",
+            name: "Morning Sprint",
+            targetConfigs: [ig],
+            startTimeMinutes: 9 * 60,
+            endTimeMinutes: 12 * 60,
+            activeDaysOfWeek: [2, 3, 4, 5, 6],
+            challengeCategory: .faithScripture,
+            challengeDifficulty: .medium
+        )
+
+        // 1. Stricter edit (adds TikTok, extends end time to 1:00 PM, raises difficulty to .brutal) -> applies immediately!
+        var stricter = activeOriginal
+        stricter.targetConfigs = [ig, tt]
+        stricter.endTimeMinutes = 13 * 60
+        stricter.challengeDifficulty = .brutal
+        XCTAssertTrue(ScheduleEvaluator.isScheduleEditStrictlyStricterOrEqual(activeOriginal: activeOriginal, candidate: stricter))
+
+        // 2. Relaxing edits (shortening end time, removing target, dropping a day, or lowering difficulty) -> staged for window end!
+        var shorterHours = activeOriginal
+        shorterHours.endTimeMinutes = 11 * 60
+        XCTAssertFalse(ScheduleEvaluator.isScheduleEditStrictlyStricterOrEqual(activeOriginal: activeOriginal, candidate: shorterHours))
+
+        var removedTarget = activeOriginal
+        removedTarget.targetConfigs = []
+        XCTAssertFalse(ScheduleEvaluator.isScheduleEditStrictlyStricterOrEqual(activeOriginal: activeOriginal, candidate: removedTarget))
+
+        var easierDifficulty = activeOriginal
+        easierDifficulty.challengeDifficulty = .easy
+        XCTAssertFalse(ScheduleEvaluator.isScheduleEditStrictlyStricterOrEqual(activeOriginal: activeOriginal, candidate: easierDifficulty))
+
+        // 3. Window-end effective timestamp calculation (daytime 9 AM–12 PM edited at 10:30 AM -> 12:00 PM today)
+        let cal = Calendar.current
+        let baseToday = Date()
+        let at1030Am = cal.date(bySettingHour: 10, minute: 30, second: 0, of: baseToday)!
+        let expectedNoonToday = cal.date(bySettingHour: 12, minute: 0, second: 0, of: cal.startOfDay(for: at1030Am))!
+        let effectiveMs = ScheduleEvaluator.calculateNextWindowEndEffectiveTimestampMs(
+            schedule: activeOriginal,
+            now: at1030Am,
+            calendar: cal
+        )
+        XCTAssertEqual(effectiveMs, Int64(expectedNoonToday.timeIntervalSince1970 * 1000))
+
+        // 4. Automatic promotion of staged update & staged deletion once window ends
+        var stagedUpdate = activeOriginal
+        stagedUpdate.pendingNextDaySchedule = shorterHours
+        stagedUpdate.pendingChangeEffectiveAtMs = 2_000
+
+        var stagedDelete = MakeTheMostSchedule(id: "sched-del", name: "Delete Me")
+        stagedDelete.pendingDelete = true
+        stagedDelete.pendingChangeEffectiveAtMs = 2_000
+
+        let beforeEnd = ScheduleEvaluator.resolveDuePendingScheduleChanges(
+            schedules: [stagedUpdate, stagedDelete],
+            nowMs: 1_500
+        )
+        XCTAssertFalse(beforeEnd.didChange)
+        XCTAssertEqual(beforeEnd.schedules.count, 2)
+
+        let afterEnd = ScheduleEvaluator.resolveDuePendingScheduleChanges(
+            schedules: [stagedUpdate, stagedDelete],
+            nowMs: 2_000
+        )
+        XCTAssertTrue(afterEnd.didChange)
+        XCTAssertEqual(afterEnd.schedules.count, 1)
+        XCTAssertEqual(afterEnd.schedules[0].id, "sched-active")
+        XCTAssertEqual(afterEnd.schedules[0].endTimeMinutes, 11 * 60)
+        XCTAssertFalse(afterEnd.schedules[0].hasPendingChange)
+    }
+
+    func testUpgrade6HourlyQuickPauseCooldownResumeEarlyAndShieldSuspension() {
+        let t0: Int64 = 1_000_000
+        // Disallow non-3/5 minute durations
+        XCTAssertNil(ScheduleEvaluator.createSchedulePauseState(existingState: nil, durationMinutes: 10, nowMs: t0))
+
+        // Start 5-minute pause -> paused for 5m, 60m cooldown starts at t0
+        guard let pause5 = ScheduleEvaluator.createSchedulePauseState(existingState: nil, durationMinutes: 5, nowMs: t0) else {
+            return XCTFail("Expected valid 5-minute pause state")
+        }
+        XCTAssertTrue(pause5.isCurrentlyPaused(nowMs: t0 + 60_000))
+        XCTAssertEqual(pause5.remainingPauseSeconds(nowMs: t0 + 60_000), 240)
+        XCTAssertFalse(pause5.canPauseNow(nowMs: t0 + 60_000))
+
+        // Cannot re-pause while on 60m cooldown after pause expires at +6m
+        let at6Mins = t0 + 6 * 60_000
+        XCTAssertFalse(pause5.isCurrentlyPaused(nowMs: at6Mins))
+        XCTAssertTrue(pause5.isOnCooldown(nowMs: at6Mins))
+        XCTAssertNil(ScheduleEvaluator.createSchedulePauseState(existingState: pause5, durationMinutes: 3, nowMs: at6Mins))
+
+        // Resume early at +2m ends pause immediately while preserving the 60m cooldown
+        let at2Mins = t0 + 2 * 60_000
+        let resumed = ScheduleEvaluator.resumeSchedulePauseEarly(existingState: pause5, nowMs: at2Mins)
+        XCTAssertNotNil(resumed)
+        XCTAssertFalse(resumed!.isCurrentlyPaused(nowMs: at2Mins))
+        XCTAssertTrue(resumed!.isOnCooldown(nowMs: at2Mins))
+
+        // Cooldown clears at +60m
+        let at60Mins = t0 + 60 * 60_000
+        XCTAssertTrue(resumed!.canPauseNow(nowMs: at60Mins))
+        XCTAssertNotNil(ScheduleEvaluator.createSchedulePauseState(existingState: resumed, durationMinutes: 3, nowMs: at60Mins))
+
+        // Verify evaluateCurrentInterception suspends shielding during active pause
+        let suiteName = "com.makethemost.pause.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let storage = AppGroupStorage(defaults: defaults)
+
+        let cal = Calendar.current
+        let now = cal.date(bySettingHour: 10, minute: 0, second: 0, of: Date())!
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        let sched = MakeTheMostSchedule(id: "p-sched", name: "Work", startTimeMinutes: 9 * 60, endTimeMinutes: 17 * 60)
+        let livePause = ScheduleEvaluator.createSchedulePauseState(existingState: nil, durationMinutes: 3, nowMs: nowMs)!
+        storage.saveSchedulePauseState(livePause, for: sched.id)
+
+        let decision = ScheduleEvaluator.evaluateCurrentInterception(schedules: [sched], now: now, storage: storage)
+        XCTAssertFalse(decision.shouldShield)
+        XCTAssertTrue(decision.isSchedulePaused)
+        XCTAssertEqual(decision.remainingPauseSeconds, 180)
+    }
+
+    func testUpgrade7FourTabNavigationOrder() {
+        XCTAssertEqual(DashboardBottomTab.allCases, [.home, .growth, .rewards, .help])
+        XCTAssertEqual(DashboardBottomTab.allCases.map(\.label), ["Home", "Growth", "Rewards", "Help"])
+    }
+
+    func testUpgrade8YouVersionMultiVerseSmartPasteQuoteStrippingAndMemoryValidation() throws {
+        // 1. Single-verse YouVersion copy with curly wrapper quotes + share URL
+        let singleYouVersion = """
+        \u{201C}I beseech you therefore, brethren, by the mercies of God, that you present your bodies a living sacrifice, holy, acceptable to God, which is your reasonable service.\u{201D}
+        Romans 12:1 NKJV
+        https://bible.com/bible/114/rom.12.1.NKJV
+        """
+        let parsedSingle = ChallengeEngine.parseCopiedScripture(singleYouVersion)
+        XCTAssertEqual(parsedSingle.extractedReference, "Romans 12:1 NKJV")
+        XCTAssertEqual(
+            parsedSingle.cleanedPassageText,
+            "I beseech you therefore, brethren, by the mercies of God, that you present your bodies a living sacrifice, holy, acceptable to God, which is your reasonable service."
+        )
+        XCTAssertTrue(parsedSingle.didExtractMetadata)
+
+        // 2. Multi-verse / multi-paragraph YouVersion continuation quotes + superscripts + non-contiguous reference
+        let multiVerseYouVersion = """
+        \u{201C}\u{201C}\u{00B9}There is therefore now no condemnation to those who are in Christ Jesus, who do not walk according to the flesh, but according to the Spirit.
+        \u{201C}\u{00B2}\u{2078}And we know that all things work together for good to those who love God, to those who are the called according to His purpose.
+        \u{201C}\u{00B3}\u{00B9}What then shall we say to these things? If God is for us, who can be against us?\u{201D}\u{201D}
+        Romans 8:1, 28, 31 NKJV
+        https://my.bible.com/bible/114/ROM.8.1,28,31
+        """
+        let parsedMulti = ChallengeEngine.parseCopiedScripture(multiVerseYouVersion)
+        XCTAssertEqual(parsedMulti.extractedReference, "Romans 8:1, 28, 31 NKJV")
+        XCTAssertFalse(parsedMulti.cleanedPassageText.contains("\u{201C}"))
+        XCTAssertFalse(parsedMulti.cleanedPassageText.contains("\u{201D}"))
+        XCTAssertFalse(parsedMulti.cleanedPassageText.contains("\""))
+        XCTAssertFalse(parsedMulti.cleanedPassageText.contains("bible.com"))
+        XCTAssertTrue(parsedMulti.cleanedPassageText.hasPrefix("There is therefore now no condemnation"))
+        XCTAssertTrue(parsedMulti.cleanedPassageText.hasSuffix("If God is for us, who can be against us?"))
+
+        // 3. Balanced mid-sentence dialogue quotes MUST be preserved when stripping outer wrapper quotes
+        let dialogueCopy = """
+        \u{201C}Jesus said to him, \u{201C}I am the way, the truth, and the life. No one comes to the Father except through Me.\u{201D}\u{201D}
+        John 14:6 NKJV
+        """
+        let parsedDialogue = ChallengeEngine.parseCopiedScripture(dialogueCopy)
+        XCTAssertEqual(parsedDialogue.extractedReference, "John 14:6 NKJV")
+        XCTAssertEqual(
+            parsedDialogue.cleanedPassageText,
+            "Jesus said to him, \"I am the way, the truth, and the life. No one comes to the Father except through Me.\""
+        )
+
+        // 4. Plain sequential inline verse numbers ("28 ... 29 ...") & bracketed "[28]" stripped cleanly
+        let sequentialPlain = """
+        28 And we know that all things work together for good to those who love God. 29 For whom He foreknew, He also predestined to be conformed to the image of His Son.
+        Romans 8:28-29 NKJV
+        """
+        let parsedSeq = ChallengeEngine.parseCopiedScripture(sequentialPlain)
+        XCTAssertEqual(parsedSeq.extractedReference, "Romans 8:28-29 NKJV")
+        XCTAssertEqual(
+            parsedSeq.cleanedPassageText,
+            "And we know that all things work together for good to those who love God. For whom He foreknew, He also predestined to be conformed to the image of His Son."
+        )
+
+        // 5. Validation enforces >= 8 words and 45...500 chars
+        switch ChallengeEngine.validateAndCreateMemoryScripture(reference: "John 11:35", text: "Jesus wept.") {
+        case .success:
+            XCTFail("Expected short verse below 8 words / 45 chars to fail validation")
+        case .failure(let err):
+            XCTAssertTrue(err.message.contains("8 words"))
+        }
+
+        let validVerse = try ChallengeEngine.validateAndCreateMemoryScripture(
+            reference: "",
+            text: singleYouVersion
+        ).get()
+        XCTAssertEqual(validVerse.reference, "Romans 12:1 NKJV")
+
+        // Verify strict typing validator completes cleanly on the parsed custom memory verse
+        let prev = String(validVerse.text.dropLast())
+        let typedEval = ChallengeEngine.validateTyping(
+            targetText: validVerse.text,
+            previousInput: prev,
+            newInput: validVerse.text
+        )
+        XCTAssertTrue(typedEval.isComplete)
+        XCTAssertEqual(typedEval.accuracyPercentage, 100)
+    }
+
+    func testUpgrade9DeterministicReferralCodeDeepLinkExtractionAndMilestoneMessages() {
+        let code1 = ReferralHelper.generateLocalReferralCode(
+            fullName: "David Folami",
+            userId: "usr_1234abcd",
+            email: "david@celebron.co"
+        )
+        let code2 = ReferralHelper.generateLocalReferralCode(
+            fullName: "David Folami",
+            userId: "usr_1234abcd",
+            email: "DAVID@celebron.co "
+        )
+        XCTAssertEqual(code1, code2)
+        XCTAssertTrue(code1.hasPrefix("DAVID-"))
+        XCTAssertEqual(code1.count, 10)
+
+        // Deep-link & web URL referral code extraction
+        XCTAssertEqual(
+            ReferralHelper.extractReferralCodeFromReferrerOrUri("makethemost://referral?code=david-7k9p"),
+            "DAVID-7K9P"
+        )
+        XCTAssertEqual(
+            ReferralHelper.extractReferralCodeFromReferrerOrUri("https://makethemost-backend.vercel.app/r/ERIN-4M2X"),
+            "ERIN-4M2X"
+        )
+
+        // 5/5 validated automatically unlocks Founding Ambassador badge
+        let unlocked = ReferralStatus(referralCode: code1, targetCount: 5, validatedCount: 5, pendingCount: 1)
+        XCTAssertTrue(unlocked.hasAmbassadorBadge)
+        XCTAssertEqual(unlocked.remainingForBadge, 0)
+
+        let inviteMsg = ReferralHelper.buildShareInviteMessage(code1)
+        let badgeMsg = ReferralHelper.buildShareBadgeAchievementMessage(referralCode: code1, validatedCount: 5)
+        XCTAssertTrue(inviteMsg.contains("https://makethemost-backend.vercel.app/r/\(code1)"))
+        XCTAssertTrue(badgeMsg.contains("Founding Ambassador Badge"))
+        XCTAssertNotEqual(inviteMsg, badgeMsg)
+    }
+
+    func testUpgrade10ThreeGuardrailDrivingVoiceSafetyCheck() {
+        // Guardrail 1: Eligible ONLY for messaging & email apps — NEVER websites, social feeds, video, or games
+        XCTAssertTrue(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "net.whatsapp.WhatsApp", targetDisplayName: "WhatsApp", isUrl: false))
+        XCTAssertTrue(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "com.google.Gmail", targetDisplayName: "Gmail", isUrl: false))
+        XCTAssertTrue(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: nil, targetDisplayName: "Messages", isUrl: false))
+        XCTAssertTrue(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "Telegram", targetDisplayName: "Telegram", isUrl: false))
+        XCTAssertTrue(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "Slack", targetDisplayName: "Slack", isUrl: false))
+        XCTAssertTrue(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "Microsoft Outlook", targetDisplayName: "Microsoft Outlook", isUrl: false))
+
+        // Strictly ineligible targets
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "web.whatsapp.com", targetDisplayName: "web.whatsapp.com", isUrl: true))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "net.whatsapp.WhatsApp", targetDisplayName: "WhatsApp", isUrl: true))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "com.burbn.instagram", targetDisplayName: "Instagram", isUrl: false))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "com.zhiliaoapp.musically", targetDisplayName: "TikTok", isUrl: false))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "com.google.ios.youtube", targetDisplayName: "YouTube", isUrl: false))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "com.reddit.Reddit", targetDisplayName: "Reddit", isUrl: false))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "com.facebook.Facebook", targetDisplayName: "Facebook", isUrl: false))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "com.atebits.Tweetie2", targetDisplayName: "X", isUrl: false))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "Snapchat", targetDisplayName: "Snapchat", isUrl: false))
+        XCTAssertFalse(ChallengeEngine.isDrivingVoiceEligibleTarget(targetIdentifier: "com.roblox.robloxmobile", targetDisplayName: "Roblox", isUrl: false))
+
+        // Guardrail 2: Spoken purpose pledge + >= 85% monotonic LCS word match (with contractions & digit expansion)
+        let pledge = ChallengeEngine.buildDrivingPurposePledge(rawTargetName: "WhatsApp (Social)")
+        XCTAssertEqual(pledge, "I am opening WhatsApp for one specific task, and I will close it right after.")
+
+        let naturalSpoken = ChallengeEngine.validateSpokenChallenge(
+            targetText: pledge,
+            spokenTranscript: "I'm opening WhatsApp for 1 specific task and I'll close it right after"
+        )
+        XCTAssertTrue(naturalSpoken.isComplete)
+        XCTAssertEqual(naturalSpoken.accuracyPercentage, 100)
+
+        // Incomplete partial speech (< 85%) & repeated single-word gaming MUST NOT pass
+        let halfSpoken = ChallengeEngine.validateSpokenChallenge(
+            targetText: pledge,
+            spokenTranscript: "I am opening WhatsApp for one"
+        )
+        XCTAssertFalse(halfSpoken.isComplete)
+        XCTAssertLessThan(halfSpoken.accuracyPercentage, 85)
+
+        let repeatedWord = ChallengeEngine.validateSpokenChallenge(
+            targetText: pledge,
+            spokenTranscript: "WhatsApp WhatsApp WhatsApp WhatsApp WhatsApp WhatsApp WhatsApp"
+        )
+        XCTAssertFalse(repeatedWord.isComplete)
+
+        // Single-app 2-minute unlock duration & expiry
+        XCTAssertEqual(ChallengeEngine.drivingVoiceUnlockMinutes, 2)
+        let unlock = AppGroupStorage.DrivingSingleAppUnlock(tokenData: nil, targetName: "WhatsApp", expiresAtMs: 500_000)
+        XCTAssertTrue(unlock.isActive(nowMs: 499_999))
+        XCTAssertFalse(unlock.isActive(nowMs: 500_000))
+
+        // Guardrail 3: Max 2 uses per rolling 60 minutes
+        let nowMs: Int64 = 10_000_000
+        let twoHoursAgo = nowMs - 2 * 60 * 60 * 1000
+        let twentyMinsAgo = nowMs - 20 * 60 * 1000
+        let fiveMinsAgo = nowMs - 5 * 60 * 1000
+
+        XCTAssertEqual(ChallengeEngine.remainingDrivingVoiceChecksThisHour([twoHoursAgo, twentyMinsAgo], nowMs: nowMs), 1)
+        XCTAssertEqual(ChallengeEngine.minutesUntilNextDrivingVoiceCheck([twoHoursAgo, twentyMinsAgo], nowMs: nowMs), 0)
+
+        XCTAssertEqual(ChallengeEngine.remainingDrivingVoiceChecksThisHour([twentyMinsAgo, fiveMinsAgo], nowMs: nowMs), 0)
+        XCTAssertEqual(ChallengeEngine.minutesUntilNextDrivingVoiceCheck([twentyMinsAgo, fiveMinsAgo], nowMs: nowMs), 40)
     }
 }

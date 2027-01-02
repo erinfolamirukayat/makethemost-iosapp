@@ -2,11 +2,13 @@ import SwiftUI
 
 public struct ScriptureTypingView: View {
     @Environment(\.mtmPalette) private var palette
+    @EnvironmentObject var appState: AppState
     
     private let difficulty: ChallengeDifficulty
     private let onCompleted: () -> Void
     
     @State private var currentPrompt: ScripturePrompt
+    @State private var isCustomMemoryActive: Bool
     @State private var userInput: String = ""
     @State private var previousInput: String = ""
     @State private var validationResult: TypingValidationResult
@@ -16,11 +18,16 @@ public struct ScriptureTypingView: View {
     public init(difficulty: ChallengeDifficulty, onCompleted: @escaping () -> Void = {}) {
         self.difficulty = difficulty
         self.onCompleted = onCompleted
-        let initial = NkjvScriptureLibrary.randomPrompt(difficulty: difficulty)
-        _currentPrompt = State(initialValue: initial)
+        let settings = AppGroupStorage.shared.loadMemoryScriptureSettings()
+        let resolved = ChallengeEngine.resolveEffectiveScripturePrompt(
+            settings: settings,
+            difficulty: difficulty
+        )
+        _currentPrompt = State(initialValue: resolved.prompt)
+        _isCustomMemoryActive = State(initialValue: resolved.isCustomMemoryVerse)
         _validationResult = State(
             initialValue: ChallengeEngine.validateTyping(
-                targetText: initial.text,
+                targetText: resolved.prompt.text,
                 previousInput: "",
                 newInput: ""
             )
@@ -30,7 +37,7 @@ public struct ScriptureTypingView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                // Prompt Card with Reference + "New Verse ↻" + Live Word-Highlighted Passage
+                // Prompt Card with Reference + "MY MEMORY SCRIPTURE" badge OR "New Verse ↻"
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .center) {
                         Text(currentPrompt.reference)
@@ -39,20 +46,30 @@ public struct ScriptureTypingView: View {
                         
                         Spacer()
                         
-                        Button(action: loadNewVerse) {
-                            Text("New Verse ↻")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(palette.textPrimary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(palette.surface)
+                        if isCustomMemoryActive {
+                            Text("MY MEMORY SCRIPTURE")
+                                .font(.system(size: 10.5, weight: .heavy))
+                                .foregroundColor(palette.primary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(palette.primary.opacity(0.14))
                                 .cornerRadius(8)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(palette.border, lineWidth: 1)
-                                )
+                        } else {
+                            Button(action: loadNewVerse) {
+                                Text("New Verse ↻")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(palette.textPrimary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(palette.surface)
+                                    .cornerRadius(8)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .stroke(palette.border, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                     
                     Text(
@@ -68,7 +85,7 @@ public struct ScriptureTypingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frostedCardStyle()
                 
-                // Input Box
+                // Input Box (100% strict character-by-character typing — no Type | Speak toggle on 15-min challenges)
                 ZStack(alignment: .topLeading) {
                     if userInput.isEmpty {
                         Text("Begin typing the passage above...")
@@ -98,7 +115,6 @@ public struct ScriptureTypingView: View {
                         .stroke(hasError ? palette.error : palette.primary, lineWidth: 1.5)
                 )
                 
-                // Live Word-Correction Hint / Accuracy Status
                 Text(statusMessage)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(hasError ? palette.error : palette.primary)
@@ -108,7 +124,11 @@ public struct ScriptureTypingView: View {
         }
         .background(palette.background.ignoresSafeArea())
         .onAppear {
+            syncPromptWithActiveMemorySettings()
             isFieldFocused = true
+        }
+        .onChange(of: appState.memoryScriptureSettings) { _ in
+            syncPromptWithActiveMemorySettings()
         }
     }
     
@@ -126,24 +146,43 @@ public struct ScriptureTypingView: View {
         return "\(validationResult.accuracyPercentage)% complete • Type strictly with exact capitalization & punctuation"
     }
     
+    private func syncPromptWithActiveMemorySettings() {
+        let settings = appState.memoryScriptureSettings
+        if settings.isUsingActiveCustomVerse, let custom = settings.activeVerse {
+            if !isCustomMemoryActive || currentPrompt.reference != custom.reference || currentPrompt.text != custom.text {
+                currentPrompt = ScripturePrompt(reference: custom.reference, text: custom.text)
+                isCustomMemoryActive = true
+                resetTypingState(for: custom.text)
+            }
+        } else if isCustomMemoryActive {
+            let next = NkjvScriptureLibrary.randomPrompt(difficulty: difficulty)
+            currentPrompt = next
+            isCustomMemoryActive = false
+            resetTypingState(for: next.text)
+        }
+    }
+    
+    private func resetTypingState(for text: String) {
+        previousInput = ""
+        userInput = ""
+        pasteBlockedWarning = nil
+        validationResult = ChallengeEngine.validateTyping(
+            targetText: text,
+            previousInput: "",
+            newInput: ""
+        )
+    }
+    
     private func loadNewVerse() {
         let next = NkjvScriptureLibrary.randomPrompt(
             difficulty: difficulty,
             excluding: currentPrompt.reference
         )
         currentPrompt = next
-        previousInput = ""
-        userInput = ""
-        pasteBlockedWarning = nil
-        validationResult = ChallengeEngine.validateTyping(
-            targetText: next.text,
-            previousInput: "",
-            newInput: ""
-        )
+        resetTypingState(for: next.text)
     }
     
     private func handleTypingChange(_ nextValue: String) {
-        // Ignore no-op updates after reverting a blocked paste
         if nextValue == previousInput && pasteBlockedWarning != nil {
             return
         }

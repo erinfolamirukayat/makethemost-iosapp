@@ -55,6 +55,7 @@ struct MakeTheMostApp: App {
                     appDelegate.onSelectDestination = { dest in
                         appState.routeInterceptionDestination(dest)
                     }
+                    appState.promoteDuePendingScheduleChangesIfNeeded()
                     appState.consumePendingExtensionDestinationIfNeeded()
                 }
                 .onOpenURL { url in
@@ -64,12 +65,14 @@ struct MakeTheMostApp: App {
                     appState.consumePendingExtensionDestinationIfNeeded()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    appState.promoteDuePendingScheduleChangesIfNeeded()
                     screenTimeManager.checkAuthorizationStatus()
                     screenTimeManager.evaluateAndApplyShields()
                     appState.consumePendingExtensionDestinationIfNeeded()
                 }
                 .onChange(of: scenePhase) { newPhase in
                     if newPhase == .active {
+                        appState.promoteDuePendingScheduleChangesIfNeeded()
                         screenTimeManager.checkAuthorizationStatus()
                         screenTimeManager.evaluateAndApplyShields()
                         appState.consumePendingExtensionDestinationIfNeeded()
@@ -84,6 +87,8 @@ struct RootContainerView: View {
     @EnvironmentObject var screenTimeManager: ScreenTimeManager
     @Environment(\.colorScheme) private var systemColorScheme
     
+    @State private var pendingTabSwitchDuringRuleSetup: DashboardBottomTab? = nil
+    
     private var isDarkTheme: Bool {
         switch appState.themeMode {
         case "LIGHT": return false
@@ -96,54 +101,91 @@ struct RootContainerView: View {
         isDarkTheme ? .dark : .light
     }
     
+    private var highlightedBottomTab: DashboardBottomTab? {
+        switch appState.currentScreen {
+        case .dashboard:
+            return appState.selectedBottomTab
+        case .onboarding(let isFromDashboard):
+            return isFromDashboard ? .help : nil
+        case .profile, .ruleBuilder, .interceptFlow, .challenge:
+            return nil
+        }
+    }
+    
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                switch appState.currentScreen {
-                case .onboarding(let isFromDashboard):
-                    OnboardingFlowView(isFromDashboard: isFromDashboard)
-                    
-                case .dashboard:
-                    DashboardView()
-                    
-                case .ruleBuilder(let scheduleToEdit):
-                    RuleSetupView(
-                        existingSchedule: scheduleToEdit,
-                        existingSchedules: appState.schedules,
-                        availableMotivationCards: appState.motivationCards,
-                        onAddCustomMotivationCard: { card in
-                            appState.addCustomMotivationCard(card)
-                        },
-                        onSaveSchedule: { updatedSchedule in
-                            _ = appState.saveScheduleIfUnlocked(updatedSchedule)
+            VStack(spacing: 0) {
+                Group {
+                    switch appState.currentScreen {
+                    case .onboarding(let isFromDashboard):
+                        OnboardingFlowView(isFromDashboard: isFromDashboard)
+                        
+                    case .dashboard:
+                        DashboardView()
+                        
+                    case .profile:
+                        ProfileView(onBack: {
                             appState.currentScreen = .dashboard
-                        },
-                        onDeleteSchedule: scheduleToEdit != nil ? { id in
-                            if appState.deleteScheduleIfUnlocked(id) {
+                        })
+                        
+                    case .ruleBuilder(let scheduleToEdit):
+                        RuleSetupView(
+                            existingSchedule: scheduleToEdit,
+                            existingSchedules: appState.schedules,
+                            availableMotivationCards: appState.motivationCards,
+                            onAddCustomMotivationCard: { card in
+                                appState.addCustomMotivationCard(card)
+                            },
+                            onSaveSchedule: { updatedSchedule in
+                                _ = appState.saveScheduleIfUnlocked(updatedSchedule)
+                                appState.currentScreen = .dashboard
+                            },
+                            onDeleteSchedule: scheduleToEdit != nil ? { id in
+                                if appState.deleteScheduleIfUnlocked(id) {
+                                    appState.currentScreen = .dashboard
+                                }
+                            } : nil,
+                            onCancel: {
                                 appState.currentScreen = .dashboard
                             }
-                        } : nil,
-                        onCancel: {
-                            appState.currentScreen = .dashboard
+                        )
+                        
+                    case .interceptFlow(let schedule, let targetName, let isUrlTarget, let skipCountdown):
+                        InterceptFlowContainerView(
+                            schedule: schedule,
+                            matchedTargetName: targetName,
+                            isUrlTarget: isUrlTarget,
+                            skipCountdownNotice: skipCountdown
+                        )
+                        .id(appState.interceptionSessionId)
+                        
+                    case .challenge(let targetId, let targetName, let isUrlTarget, let category, let difficulty, let initialDrivingVoiceMode):
+                        BreakoutChallengeHostView(
+                            targetId: targetId,
+                            targetName: targetName,
+                            isUrlTarget: isUrlTarget,
+                            category: category,
+                            difficulty: difficulty,
+                            initialDrivingVoiceMode: initialDrivingVoiceMode
+                        )
+                        .id(appState.interceptionSessionId)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                
+                // Persistent 4-Tab Bottom Navigation Bar across all signed-in in-app screens (Upgrade 7)
+                if appState.shouldShowPersistentBottomNavBar {
+                    MakeTheMostBottomNavBar(
+                        selectedTab: highlightedBottomTab,
+                        onSelectTab: { tappedTab in
+                            if case .ruleBuilder = appState.currentScreen {
+                                pendingTabSwitchDuringRuleSetup = tappedTab
+                            } else {
+                                appState.selectedBottomTab = tappedTab
+                                appState.currentScreen = .dashboard
+                            }
                         }
                     )
-                    
-                case .interceptFlow(let schedule, let targetName, let skipCountdown):
-                    InterceptFlowContainerView(
-                        schedule: schedule,
-                        matchedTargetName: targetName,
-                        skipCountdownNotice: skipCountdown
-                    )
-                    .id(appState.interceptionSessionId)
-                    
-                case .challenge(let targetId, let targetName, let category, let difficulty):
-                    BreakoutChallengeHostView(
-                        targetId: targetId,
-                        targetName: targetName,
-                        category: category,
-                        difficulty: difficulty
-                    )
-                    .id(appState.interceptionSessionId)
                 }
             }
             
@@ -159,13 +201,34 @@ struct RootContainerView: View {
                         Capsule().stroke(activePalette.border, lineWidth: 1)
                     )
                     .shadow(color: Color.black.opacity(0.25), radius: 8, x: 0, y: 4)
-                    .padding(.bottom, 20)
+                    .padding(.bottom, appState.shouldShowPersistentBottomNavBar ? 74 : 20)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .environment(\.mtmPalette, activePalette)
         .preferredColorScheme(isDarkTheme ? .dark : .light)
+        .alert(
+            "Leave schedule setup?",
+            isPresented: Binding(
+                get: { pendingTabSwitchDuringRuleSetup != nil },
+                set: { if !$0 { pendingTabSwitchDuringRuleSetup = nil } }
+            )
+        ) {
+            Button("Discard & Leave", role: .destructive) {
+                if let targetTab = pendingTabSwitchDuringRuleSetup {
+                    pendingTabSwitchDuringRuleSetup = nil
+                    appState.selectedBottomTab = targetTab
+                    appState.currentScreen = .dashboard
+                }
+            }
+            Button("Keep Editing", role: .cancel) {
+                pendingTabSwitchDuringRuleSetup = nil
+            }
+        } message: {
+            Text("Your unsaved schedule changes will be discarded.")
+        }
         .task {
+            appState.promoteDuePendingScheduleChangesIfNeeded()
             screenTimeManager.checkAuthorizationStatus()
             screenTimeManager.evaluateAndApplyShields()
             if appState.userAccount != nil {

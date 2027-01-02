@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 // MARK: - Auth & Input Validators (1:1 Parity with Android v1.0.4 MakeTheMostRepository)
 
@@ -462,6 +463,301 @@ public enum ChallengeDifficulty: String, Codable, CaseIterable, Identifiable {
         case .brutal: return 180
         }
     }
+
+    public var ordinal: Int {
+        switch self {
+        case .easy: return 0
+        case .medium: return 1
+        case .brutal: return 2
+        }
+    }
+}
+
+public enum DashboardBottomTab: String, Codable, CaseIterable, Identifiable {
+    case home = "HOME"
+    case growth = "GROWTH"
+    case rewards = "REWARDS"
+    case help = "HELP"
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .home: return "Home"
+        case .growth: return "Growth"
+        case .rewards: return "Rewards"
+        case .help: return "Help"
+        }
+    }
+
+    public var sfSymbol: String {
+        switch self {
+        case .home: return "house.fill"
+        case .growth: return "sparkles"
+        case .rewards: return "gift.fill"
+        case .help: return "questionmark.circle.fill"
+        }
+    }
+
+    public var headerSubtitle: String {
+        switch self {
+        case .home: return ""
+        case .growth: return "Track your monthly focus discipline & memory verse"
+        case .rewards: return "Invite friends & earn your Founding Ambassador Badge"
+        case .help: return "Permissions health, setup tips & direct support"
+        }
+    }
+}
+
+public struct FocusWindowPreset: Identifiable, Equatable {
+    public var id: String { title }
+    public let title: String
+    public let hoursLabel: String
+    public let startTimeMinutes: Int
+    public let endTimeMinutes: Int
+    public let subtitle: String
+
+    public init(
+        title: String,
+        hoursLabel: String,
+        startTimeMinutes: Int,
+        endTimeMinutes: Int,
+        subtitle: String
+    ) {
+        self.title = title
+        self.hoursLabel = hoursLabel
+        self.startTimeMinutes = startTimeMinutes
+        self.endTimeMinutes = endTimeMinutes
+        self.subtitle = subtitle
+    }
+
+    public var emoji: String {
+        switch title {
+        case "Deep Work Launch": return "🚀"
+        case "Midday Momentum": return "⚡"
+        case "Afternoon Power Sprint": return "🎯"
+        case "Golden Hour Unplug": return "🌅"
+        case "Nightfall Sanctuary": return "🌙"
+        default: return "⏱️"
+        }
+    }
+}
+
+public struct SchedulePauseState: Codable, Equatable {
+    public var pausedUntilMs: Int64
+    public var nextPauseAvailableAtMs: Int64
+
+    public init(pausedUntilMs: Int64, nextPauseAvailableAtMs: Int64) {
+        self.pausedUntilMs = pausedUntilMs
+        self.nextPauseAvailableAtMs = nextPauseAvailableAtMs
+    }
+
+    public func isCurrentlyPaused(nowMs: Int64) -> Bool {
+        pausedUntilMs > nowMs
+    }
+
+    public func isOnCooldown(nowMs: Int64) -> Bool {
+        !isCurrentlyPaused(nowMs: nowMs) && nextPauseAvailableAtMs > nowMs
+    }
+
+    public func canPauseNow(nowMs: Int64) -> Bool {
+        !isCurrentlyPaused(nowMs: nowMs) && nowMs >= nextPauseAvailableAtMs
+    }
+
+    public func remainingPauseSeconds(nowMs: Int64) -> Int {
+        let remMs = max(0, pausedUntilMs - nowMs)
+        return Int((remMs + 999) / 1000)
+    }
+
+    public func remainingCooldownMinutes(nowMs: Int64) -> Int {
+        let remMs = max(0, nextPauseAvailableAtMs - nowMs)
+        return Int((remMs + 59_999) / 60_000)
+    }
+}
+
+// MARK: - Global Custom Memory Scripture Models (Upgrade 8)
+
+public enum ScriptureChallengeSource: String, Codable, CaseIterable {
+    case builtInLibrary = "BUILT_IN_LIBRARY"
+    case myMemoryScripture = "MY_MEMORY_SCRIPTURE"
+}
+
+public struct CustomMemoryScripture: Identifiable, Codable, Equatable {
+    public var id: String
+    public var reference: String
+    public var text: String
+    public var memorizedAtMs: Int64?
+
+    public init(
+        id: String = UUID().uuidString,
+        reference: String,
+        text: String,
+        memorizedAtMs: Int64? = nil
+    ) {
+        self.id = id
+        self.reference = reference
+        self.text = text
+        self.memorizedAtMs = memorizedAtMs
+    }
+}
+
+public struct MemoryScriptureSettings: Codable, Equatable {
+    public var source: ScriptureChallengeSource
+    public var activeVerse: CustomMemoryScripture?
+    public var memorizedHistory: [CustomMemoryScripture]
+
+    public init(
+        source: ScriptureChallengeSource = .builtInLibrary,
+        activeVerse: CustomMemoryScripture? = nil,
+        memorizedHistory: [CustomMemoryScripture] = []
+    ) {
+        self.source = source
+        self.activeVerse = activeVerse
+        self.memorizedHistory = memorizedHistory
+    }
+
+    public var isUsingActiveCustomVerse: Bool {
+        source == .myMemoryScripture && activeVerse != nil
+    }
+}
+
+public struct ParsedScriptureInput: Equatable {
+    public let extractedReference: String?
+    public let cleanedPassageText: String
+    public let didExtractMetadata: Bool
+
+    public init(extractedReference: String?, cleanedPassageText: String, didExtractMetadata: Bool) {
+        self.extractedReference = extractedReference
+        self.cleanedPassageText = cleanedPassageText
+        self.didExtractMetadata = didExtractMetadata
+    }
+}
+
+// MARK: - 5-Friend Referral System & Founding Ambassador Models (Upgrade 9)
+
+public struct ReferralStatus: Codable, Equatable {
+    public var referralCode: String
+    public var targetCount: Int
+    public var validatedCount: Int
+    public var pendingCount: Int
+    public var hasAmbassadorBadge: Bool
+    public var appliedReferralCode: String?
+    public var canApplyReferralCode: Bool
+
+    public init(
+        referralCode: String = "",
+        targetCount: Int = ReferralHelper.referralsRequiredForBadge,
+        validatedCount: Int = 0,
+        pendingCount: Int = 0,
+        hasAmbassadorBadge: Bool = false,
+        appliedReferralCode: String? = nil,
+        canApplyReferralCode: Bool = false
+    ) {
+        self.referralCode = referralCode
+        self.targetCount = targetCount > 0 ? targetCount : ReferralHelper.referralsRequiredForBadge
+        self.validatedCount = max(0, validatedCount)
+        self.pendingCount = max(0, pendingCount)
+        self.hasAmbassadorBadge = hasAmbassadorBadge || (self.validatedCount >= self.targetCount)
+        self.appliedReferralCode = appliedReferralCode
+        self.canApplyReferralCode = canApplyReferralCode
+    }
+
+    public var remainingForBadge: Int {
+        max(0, targetCount - validatedCount)
+    }
+}
+
+public enum ReferralHelper {
+    public static let referralsRequiredForBadge = 5
+    private static let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+    public static let inviteBaseUrl = "https://makethemost-backend.vercel.app/r"
+    public static let fallbackDownloadUrl = "https://makethemost-backend.vercel.app"
+    public static let rewardHoverTooltipText =
+        "Refer 5 friends to earn the Gold Founding Ambassador Badge & lock in $0 Lifetime Pro!"
+
+    public static func normalizeReferralCode(_ raw: String?) -> String {
+        guard let raw = raw else { return "" }
+        let cleaned = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+            .replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression)
+        guard cleaned.range(of: #"^[A-Z0-9-]{4,20}$"#, options: .regularExpression) != nil else {
+            return ""
+        }
+        return cleaned
+    }
+
+    /// Generates the exact same deterministic `FIRSTNAME-XXXX` referral code as Android `ReferralHelper.kt`.
+    public static func generateLocalReferralCode(fullName: String?, userId: String?, email: String?) -> String {
+        let firstWord = (fullName ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0.isWhitespace })
+            .first
+            .map { word in
+                String(word.filter { ($0 >= "A" && $0 <= "Z") || ($0 >= "a" && $0 <= "z") }).uppercased()
+            } ?? ""
+        let prefix = firstWord.count >= 3 ? String(firstWord.prefix(6)) : "MTM"
+        let cleanEmail = (email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let seed = "\(userId ?? ""):\(cleanEmail):"
+        let digest = Array(SHA256.hash(data: Data(seed.utf8)))
+        var suffix = ""
+        for i in 0..<4 {
+            let idx = Int(digest[i]) % alphabet.count
+            suffix.append(alphabet[idx])
+        }
+        return "\(prefix)-\(suffix)"
+    }
+
+    public static func buildInviteLink(_ referralCode: String) -> String {
+        let clean = normalizeReferralCode(referralCode)
+        return clean.isEmpty ? fallbackDownloadUrl : "\(inviteBaseUrl)/\(clean)"
+    }
+
+    public static func buildShareInviteMessage(_ referralCode: String) -> String {
+        let clean = normalizeReferralCode(referralCode)
+        let link = buildInviteLink(clean)
+        if !clean.isEmpty {
+            return "I've been using MakeTheMost to replace doomscrolling with purposeful habits. Download it free and enter my invite code \(clean) when signing up:\n\(link)"
+        } else {
+            return "I've been using MakeTheMost to replace doomscrolling with purposeful habits. Download it free:\n\(fallbackDownloadUrl)"
+        }
+    }
+
+    public static func buildShareBadgeAchievementMessage(
+        referralCode: String,
+        validatedCount: Int = referralsRequiredForBadge
+    ) -> String {
+        let clean = normalizeReferralCode(referralCode)
+        let link = buildInviteLink(clean)
+        let count = max(referralsRequiredForBadge, validatedCount)
+        if !clean.isEmpty {
+            return "Just earned my Founding Ambassador Badge on MakeTheMost after helping \(count) friends trade doomscrolling for purposeful habits! 🏅 Join us free (code: \(clean)):\n\(link)"
+        } else {
+            return "Just earned my Founding Ambassador Badge on MakeTheMost after helping \(count) friends trade doomscrolling for purposeful habits! 🏅 Join us free:\n\(fallbackDownloadUrl)"
+        }
+    }
+
+    /// Extracts referral code from `makethemost://referral?code=...` or `/r/<CODE>` or query strings.
+    public static func extractReferralCodeFromReferrerOrUri(_ rawQueryOrUri: String?) -> String {
+        guard let raw = rawQueryOrUri?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return ""
+        }
+        let decoded = raw.removingPercentEncoding ?? raw
+        if let queryRange = decoded.range(
+            of: #"(?:^|[?&])(?:ref_code|code|referral)=([A-Za-z0-9-]{4,20})"#,
+            options: .regularExpression
+        ) {
+            let sub = String(decoded[queryRange])
+            if let eqIdx = sub.firstIndex(of: "=") {
+                return normalizeReferralCode(String(sub[sub.index(after: eqIdx)...]))
+            }
+        }
+        if let pathRange = decoded.range(of: #"/r/([A-Za-z0-9-]{4,20})"#, options: .regularExpression) {
+            let sub = String(decoded[pathRange])
+            return normalizeReferralCode(String(sub.dropFirst(3)))
+        }
+        return ""
+    }
 }
 
 public enum AppSwapStrategy: String, Codable, CaseIterable {
@@ -526,6 +822,24 @@ public struct InterceptionTargetConfig: Identifiable, Codable, Equatable, Hashab
     }
 }
 
+public final class IndirectScheduleBox: Codable, Equatable {
+    public let value: MakeTheMostSchedule
+    public init(_ value: MakeTheMostSchedule) {
+        self.value = value
+    }
+    public static func == (lhs: IndirectScheduleBox, rhs: IndirectScheduleBox) -> Bool {
+        lhs.value == rhs.value
+    }
+    public required init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self.value = try container.decode(MakeTheMostSchedule.self)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(value)
+    }
+}
+
 public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
     public var id: String
     public var name: String
@@ -545,6 +859,18 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
     public var isEnabled: Bool
     public var usesShortcutsAutoSwap: Bool
     public var selectionTokenData: Data? // Local iOS opaque FamilyActivitySelection data
+    private var pendingNextDayBox: IndirectScheduleBox?
+    public var pendingDelete: Bool
+    public var pendingChangeEffectiveAtMs: Int64?
+
+    public var pendingNextDaySchedule: MakeTheMostSchedule? {
+        get { pendingNextDayBox?.value }
+        set { pendingNextDayBox = newValue.map { IndirectScheduleBox($0) } }
+    }
+
+    public var hasPendingChange: Bool {
+        pendingChangeEffectiveAtMs != nil && (pendingNextDayBox != nil || pendingDelete)
+    }
     
     public init(
         id: String = UUID().uuidString,
@@ -564,7 +890,10 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         challengeDifficulty: ChallengeDifficulty = .easy,
         isEnabled: Bool = true,
         usesShortcutsAutoSwap: Bool = false,
-        selectionTokenData: Data? = nil
+        selectionTokenData: Data? = nil,
+        pendingNextDaySchedule: MakeTheMostSchedule? = nil,
+        pendingDelete: Bool = false,
+        pendingChangeEffectiveAtMs: Int64? = nil
     ) {
         self.id = id
         self.name = name
@@ -588,6 +917,9 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.isEnabled = isEnabled
         self.usesShortcutsAutoSwap = usesShortcutsAutoSwap
         self.selectionTokenData = selectionTokenData
+        self.pendingNextDayBox = pendingNextDaySchedule.map { IndirectScheduleBox($0) }
+        self.pendingDelete = pendingDelete
+        self.pendingChangeEffectiveAtMs = pendingChangeEffectiveAtMs
     }
     
     enum CodingKeys: String, CodingKey {
@@ -610,6 +942,10 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         case isEnabled
         case usesShortcutsAutoSwap
         case selectionTokenData
+        case pendingNextDaySchedule
+        case pendingDelete
+        case pendingDeleteTomorrow
+        case pendingChangeEffectiveAtMs
     }
     
     public init(from decoder: Decoder) throws {
@@ -649,6 +985,12 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         self.isEnabled = (try? c.decode(Bool.self, forKey: .isEnabled)) ?? true
         self.usesShortcutsAutoSwap = (try? c.decode(Bool.self, forKey: .usesShortcutsAutoSwap)) ?? false
         self.selectionTokenData = try? c.decodeIfPresent(Data.self, forKey: .selectionTokenData)
+        self.pendingNextDayBox = try? c.decodeIfPresent(IndirectScheduleBox.self, forKey: .pendingNextDaySchedule)
+        let pDel = (try? c.decode(Bool.self, forKey: .pendingDelete))
+            ?? (try? c.decode(Bool.self, forKey: .pendingDeleteTomorrow))
+            ?? false
+        self.pendingDelete = pDel
+        self.pendingChangeEffectiveAtMs = try? c.decodeIfPresent(Int64.self, forKey: .pendingChangeEffectiveAtMs)
     }
     
     public func encode(to encoder: Encoder) throws {
@@ -671,6 +1013,46 @@ public struct MakeTheMostSchedule: Identifiable, Codable, Equatable {
         try c.encode(isEnabled, forKey: .isEnabled)
         try c.encode(usesShortcutsAutoSwap, forKey: .usesShortcutsAutoSwap)
         try c.encodeIfPresent(selectionTokenData, forKey: .selectionTokenData)
+        try c.encodeIfPresent(pendingNextDayBox, forKey: .pendingNextDaySchedule)
+        try c.encode(pendingDelete, forKey: .pendingDelete)
+        try c.encodeIfPresent(pendingChangeEffectiveAtMs, forKey: .pendingChangeEffectiveAtMs)
+    }
+
+    /// Promotes any due window-end edits or deletions whose `pendingChangeEffectiveAtMs` has arrived.
+    public static func resolveDuePendingChanges(
+        schedules: [MakeTheMostSchedule],
+        nowMs: Int64
+    ) -> (schedules: [MakeTheMostSchedule], didChange: Bool) {
+        var didChange = false
+        var resolved: [MakeTheMostSchedule] = []
+        resolved.reserveCapacity(schedules.count)
+
+        for sched in schedules {
+            if sched.hasPendingChange,
+               let effectiveAt = sched.pendingChangeEffectiveAtMs,
+               nowMs >= effectiveAt {
+                didChange = true
+                if sched.pendingDelete {
+                    continue
+                }
+                if var promoted = sched.pendingNextDaySchedule {
+                    promoted.id = sched.id
+                    promoted.pendingNextDaySchedule = nil
+                    promoted.pendingDelete = false
+                    promoted.pendingChangeEffectiveAtMs = nil
+                    resolved.append(promoted)
+                } else {
+                    var cleaned = sched
+                    cleaned.pendingNextDaySchedule = nil
+                    cleaned.pendingDelete = false
+                    cleaned.pendingChangeEffectiveAtMs = nil
+                    resolved.append(cleaned)
+                }
+            } else {
+                resolved.append(sched)
+            }
+        }
+        return (resolved, didChange)
     }
     
     public func pickRandomHubExperience() -> HubExperienceType {
@@ -938,20 +1320,152 @@ public enum PresetCatalog {
         }
     }
     
+    public static let maxCustomUrlLength = 120
+    public static let maxCustomCardLength = 60
+
+    public static let focusWindowPresets: [FocusWindowPreset] = [
+        FocusWindowPreset(
+            title: "Deep Work Launch",
+            hoursLabel: "9:00 AM – 12:00 PM",
+            startTimeMinutes: 540,
+            endTimeMinutes: 720,
+            subtitle: "Protect morning peak focus"
+        ),
+        FocusWindowPreset(
+            title: "Midday Momentum",
+            hoursLabel: "12:00 PM – 3:00 PM",
+            startTimeMinutes: 720,
+            endTimeMinutes: 900,
+            subtitle: "Stay sharp after lunch"
+        ),
+        FocusWindowPreset(
+            title: "Afternoon Power Sprint",
+            hoursLabel: "1:00 PM – 5:00 PM",
+            startTimeMinutes: 780,
+            endTimeMinutes: 1020,
+            subtitle: "Beat the afternoon slump"
+        ),
+        FocusWindowPreset(
+            title: "Golden Hour Unplug",
+            hoursLabel: "4:00 PM – 7:00 PM",
+            startTimeMinutes: 960,
+            endTimeMinutes: 1140,
+            subtitle: "Present evenings & family time"
+        ),
+        FocusWindowPreset(
+            title: "Nightfall Sanctuary",
+            hoursLabel: "9:30 PM – 6:30 AM",
+            startTimeMinutes: 1290,
+            endTimeMinutes: 390,
+            subtitle: "Restful, scroll-free sleep"
+        )
+    ]
+
+    public static let appToCompanionDomainMap: [String: (domain: String, displayName: String)] = [
+        // iOS Bundle IDs
+        "com.burbn.instagram": ("instagram.com", "Instagram (instagram.com)"),
+        "com.zhiliaoapp.musically": ("tiktok.com", "TikTok (tiktok.com)"),
+        "com.google.ios.youtube": ("youtube.com", "YouTube (youtube.com)"),
+        "com.atebits.tweetie2": ("x.com", "X / Twitter (x.com)"),
+        "com.facebook.facebook": ("facebook.com", "Facebook (facebook.com)"),
+        "com.reddit.reddit": ("reddit.com", "Reddit (reddit.com)"),
+        "net.whatsapp.whatsapp": ("web.whatsapp.com", "WhatsApp Web (web.whatsapp.com)"),
+        "net.whatsapp.whatsappsmb": ("web.whatsapp.com", "WhatsApp Web (web.whatsapp.com)"),
+        "com.netflix.netflix": ("netflix.com", "Netflix (netflix.com)"),
+        "pinterest": ("pinterest.com", "Pinterest (pinterest.com)"),
+        "tv.twitch": ("twitch.tv", "Twitch (twitch.tv)"),
+        "com.linkedin.linkedin": ("linkedin.com", "LinkedIn (linkedin.com)"),
+        "com.burbn.barcelona": ("threads.net", "Threads (threads.net)"),
+        "com.toyopagroup.picaboo": ("snapchat.com", "Snapchat (snapchat.com)"),
+        "com.hammerandchisel.discord": ("discord.com", "Discord (discord.com)"),
+        "ph.telegra.telegraph": ("web.telegram.org", "Telegram Web (web.telegram.org)"),
+        // Android Package IDs (for cross-platform parity & tests)
+        "com.instagram.android": ("instagram.com", "Instagram (instagram.com)"),
+        "com.ss.android.ugc.trill": ("tiktok.com", "TikTok (tiktok.com)"),
+        "com.google.android.youtube": ("youtube.com", "YouTube (youtube.com)"),
+        "com.twitter.android": ("x.com", "X / Twitter (x.com)"),
+        "com.facebook.katana": ("facebook.com", "Facebook (facebook.com)"),
+        "com.facebook.lite": ("facebook.com", "Facebook (facebook.com)"),
+        "com.reddit.frontpage": ("reddit.com", "Reddit (reddit.com)"),
+        "com.whatsapp": ("web.whatsapp.com", "WhatsApp Web (web.whatsapp.com)"),
+        "com.whatsapp.w4b": ("web.whatsapp.com", "WhatsApp Web (web.whatsapp.com)"),
+        "com.netflix.mediaclient": ("netflix.com", "Netflix (netflix.com)"),
+        "com.pinterest": ("pinterest.com", "Pinterest (pinterest.com)"),
+        "tv.twitch.android.app": ("twitch.tv", "Twitch (twitch.tv)"),
+        "com.linkedin.android": ("linkedin.com", "LinkedIn (linkedin.com)"),
+        "com.threads.holder": ("threads.net", "Threads (threads.net)"),
+        "com.instagram.barcelona": ("threads.net", "Threads (threads.net)"),
+        "com.snapchat.android": ("snapchat.com", "Snapchat (snapchat.com)"),
+        "com.discord": ("discord.com", "Discord (discord.com)"),
+        "org.telegram.messenger": ("web.telegram.org", "Telegram Web (web.telegram.org)"),
+        "org.telegram.messenger.web": ("web.telegram.org", "Telegram Web (web.telegram.org)")
+    ]
+
+    /// Returns companion website targets for any selected apps whose browser domain is not yet selected.
+    public static func findUnselectedCompanionWebsites(
+        selectedTargets: [InterceptionTargetConfig]
+    ) -> [InterceptionTargetConfig] {
+        let selectedIds = Set(selectedTargets.map { $0.identifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        var seenDomains = Set<String>()
+        var suggestions: [InterceptionTargetConfig] = []
+
+        for target in selectedTargets where !target.isUrl {
+            let key = target.identifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard let match = appToCompanionDomainMap[key] else { continue }
+            let domain = match.domain.lowercased()
+            if !selectedIds.contains(domain) && seenDomains.insert(domain).inserted {
+                suggestions.append(
+                    InterceptionTargetConfig(
+                        identifier: domain,
+                        displayName: match.displayName,
+                        isUrl: true,
+                        action: .motivationCard
+                    )
+                )
+            }
+        }
+        return suggestions
+    }
+
+    /// Formats companion domains preview capped strictly at 2 domains + "+N more".
+    public static func formatCompanionDomainsPreview(_ domains: [String]) -> String {
+        let clean = domains.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !clean.isEmpty else { return "" }
+        if clean.count <= 2 {
+            return clean.joined(separator: ", ")
+        }
+        let head = clean.prefix(2).joined(separator: ", ")
+        return "\(head) +\(clean.count - 2) more"
+    }
+
     public static func validateAndNormalizeUrl(_ input: String) -> (Bool, String) {
-        var stripped = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if stripped.isEmpty {
+        let trimmedRaw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedRaw.isEmpty {
             return (false, "Website domain cannot be empty.")
         }
+        if trimmedRaw.count > maxCustomUrlLength {
+            return (false, "Website URL must be \(maxCustomUrlLength) characters or fewer.")
+        }
+        var stripped = trimmedRaw.lowercased()
         for prefix in ["https://", "http://", "www."] {
             if stripped.hasPrefix(prefix) {
                 stripped.removeFirst(prefix.count)
             }
         }
-        while stripped.hasSuffix("/") {
-            stripped.removeLast()
+        // Strip path, query, and hash cleanly to isolate domain host
+        if let slashIdx = stripped.firstIndex(of: "/") {
+            stripped = String(stripped[..<slashIdx])
         }
-        let pattern = #"^([a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(/.*)?$"#
+        if let qIdx = stripped.firstIndex(of: "?") {
+            stripped = String(stripped[..<qIdx])
+        }
+        if let hashIdx = stripped.firstIndex(of: "#") {
+            stripped = String(stripped[..<hashIdx])
+        }
+        if stripped.hasPrefix("www.") {
+            stripped.removeFirst(4)
+        }
+        let pattern = #"^([a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$"#
         if stripped.range(of: pattern, options: .regularExpression) != nil {
             return (true, stripped)
         } else {
@@ -960,14 +1474,33 @@ public enum PresetCatalog {
     }
     
     public static func nextDefaultScheduleName(existingSchedules: [MakeTheMostSchedule]) -> String {
-        let existingNames = Set(existingSchedules.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
-        if !existingNames.contains("daily focus") {
-            return "Daily Focus"
+        resolveUniqueScheduleName(
+            proposedName: focusWindowPresets.first?.title ?? "Deep Work Launch",
+            excludingId: nil,
+            existingSchedules: existingSchedules
+        )
+    }
+
+    /// Auto-increments duplicate schedule names cleanly: e.g. `"Deep Work Launch (2)"`, `"Daily Focus (2)"`.
+    public static func resolveUniqueScheduleName(
+        proposedName: String,
+        excludingId: String? = nil,
+        existingSchedules: [MakeTheMostSchedule]
+    ) -> String {
+        let base = proposedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBase = base.isEmpty ? "Daily Focus" : base
+        let existingLower = Set(
+            existingSchedules
+                .filter { $0.id != excludingId }
+                .map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        )
+        if !existingLower.contains(cleanBase.lowercased()) {
+            return cleanBase
         }
         var counter = 2
-        while existingNames.contains("daily focus \(counter)") {
+        while existingLower.contains("\(cleanBase.lowercased()) (\(counter))") {
             counter += 1
         }
-        return "Daily Focus \(counter)"
+        return "\(cleanBase) (\(counter))"
     }
 }
